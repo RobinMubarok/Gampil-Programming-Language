@@ -1,4 +1,4 @@
-bitOff algo[]:
+define (algo)? bitOff:
     let x be 42
     y be 100
   ok

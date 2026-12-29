@@ -12,11 +12,13 @@
 /* ── File utilities ─────────────────────────────────────────── */
 char* read_file(const char* path) {
     FILE* f = fopen(path, "rb");
+    long len;
+    char* buf;
     if (!f) { fprintf(stderr, "Error: cannot open '%s'\n", path); return NULL; }
     fseek(f, 0, SEEK_END);
-    long len = ftell(f);
+    len = ftell(f);
     rewind(f);
-    char* buf = (char*)malloc(len + 1);
+    buf = (char*)malloc(len + 1);
     if (!buf) { fclose(f); return NULL; }
     fread(buf, 1, len, f);
     buf[len] = '\0';
@@ -33,7 +35,8 @@ const char* token_type_str(TokenType t) {
         X(TOK_BE)        X(TOK_IF)         X(TOK_BUT)        X(TOK_ELSE)
         X(TOK_OK)        X(TOK_AND)        X(TOK_OR)         X(TOK_NOT)
         X(TOK_REDO)      X(TOK_QUITE)      X(TOK_AS)         X(TOK_WHILE)
-        X(TOK_RETURN)    X(TOK_STOP)       X(TOK_LET)        X(TOK_MALLOC)
+        X(TOK_RETURN)    X(TOK_STOP)       X(TOK_LET)        X(TOK_DEFINE)
+        X(TOK_EQUAL)     X(TOK_EQUALTO)    X(TOK_MALLOC)
         X(TOK_BITOFF)    X(TOK_BITON)
         X(TOK_ASC8)      X(TOK_ASC16)      X(TOK_ASC32)      X(TOK_ASC64)
         X(TOK_NUM8)      X(TOK_NUM16)      X(TOK_NUM32)      X(TOK_NUM64)
@@ -51,7 +54,7 @@ const char* token_type_str(TokenType t) {
         X(TOK_LBRACKET)  X(TOK_RBRACKET)   X(TOK_LPAREN)     X(TOK_RPAREN)
         X(TOK_LBRACE)    X(TOK_RBRACE)
         X(TOK_COLON)     X(TOK_COMMA)      X(TOK_SEMICOLON)  X(TOK_DOT)
-        X(TOK_AT)        X(TOK_NEWLINE)    X(TOK_REG)        X(TOK_IDENT)      X(TOK_COMMENT)
+        X(TOK_AT)        X(TOK_QUESTION)   X(TOK_NEWLINE)    X(TOK_REG)        X(TOK_IDENT)      X(TOK_COMMENT)
         X(TOK_EOF)       X(TOK_ERROR)
 #undef X
         default: return "UNKNOWN";
@@ -117,6 +120,7 @@ static KwEntry kw_table[] = {
     {"quite",  TOK_QUITE},  {"as",     TOK_AS},    {"while",  TOK_WHILE},
     {"return", TOK_RETURN}, {"stop",   TOK_STOP},  {"nil",    TOK_NIL},
     {"true",   TOK_TRUE},   {"false",  TOK_FALSE}, {"let",    TOK_LET},
+    {"define", TOK_DEFINE}, {"equal",  TOK_EQUAL}, {"equalTo", TOK_EQUALTO},
     {"True",   TOK_TRUE},   {"False",  TOK_FALSE},
     {"malloc", TOK_MALLOC},
     /* Type keywords */
@@ -138,14 +142,16 @@ static int is_register_name(const char* name) {
         "al", "ah", "bl", "bh", "cl", "ch", "dl", "dh",
         NULL
     };
-    for (int i = 0; regs[i]; i++) {
+    int i;
+    for (i = 0; regs[i]; i++) {
         if (strcmp(regs[i], name) == 0) return 1;
     }
     return 0;
 }
 
 static TokenType lookup_keyword(const char* word) {
-    for (int i = 0; kw_table[i].word; i++)
+    int i;
+    for (i = 0; kw_table[i].word; i++)
         if (strcmp(kw_table[i].word, word) == 0)
             return kw_table[i].type;
     if (is_register_name(word)) return TOK_REG;
@@ -156,6 +162,12 @@ static TokenType lookup_keyword(const char* word) {
 static Token read_string(Lexer* l, char delim, int line, int col, const char* prefix) {
     /* check for triple quote */
     int is_triple = 0;
+    int is_raw = 0;
+    int i;
+    char* buf;
+    int bi = 0;
+    Token t;
+
     if (l->pos + 2 < l->length && l->source[l->pos] == delim && l->source[l->pos+1] == delim && l->source[l->pos+2] == delim) {
         is_triple = 1;
         advance_ch(l); advance_ch(l); advance_ch(l);
@@ -164,25 +176,16 @@ static Token read_string(Lexer* l, char delim, int line, int col, const char* pr
     }
 
     /* check if raw string */
-    int is_raw = 0;
     if (prefix) {
-        for (int i = 0; prefix[i]; i++) {
+        for (i = 0; prefix[i]; i++) {
             if (prefix[i] == 'r' || prefix[i] == 'R') is_raw = 1;
         }
     }
 
-    char* buf = (char*)malloc(65536);
-    int  bi = 0;
+    buf = (char*)malloc(65536);
 
-    /* Add prefix and delimit information to the token value to parse later, 
-     * but wait, it's easier to just store it in ast. 
-     * Actually, if we just prepend the prefix to the string value and keep the quotes,
-     * the parser can handle it.
-     * For now, let's just store the exact source representation!
-     * So if prefix is "r", we prepend it.
-     */
     if (prefix) {
-        for (int i = 0; prefix[i]; i++) buf[bi++] = prefix[i];
+        for (i = 0; prefix[i]; i++) buf[bi++] = prefix[i];
     }
     if (is_triple) {
         buf[bi++] = delim; buf[bi++] = delim; buf[bi++] = delim;
@@ -191,19 +194,21 @@ static Token read_string(Lexer* l, char delim, int line, int col, const char* pr
     }
 
     while (!at_end(l)) {
+        char c;
         if (is_triple) {
             if (peek_ch(l) == delim && peek2_ch(l) == delim && l->pos + 2 < l->length && l->source[l->pos+2] == delim) {
                 break;
             }
         } else {
             if (peek_ch(l) == delim) break;
-            if (peek_ch(l) == '\n') break; // single line string ends at newline (error, but handled)
+            if (peek_ch(l) == '\n') break; /* single line string ends at newline (error, but handled) */
         }
 
-        char c = advance_ch(l);
+        c = advance_ch(l);
         if (c == '\\' && !is_raw) {
+            char esc;
             if (at_end(l)) break;
-            char esc = advance_ch(l);
+            esc = advance_ch(l);
             buf[bi++] = '\\';
             buf[bi++] = esc;
         } else {
@@ -223,7 +228,7 @@ static Token read_string(Lexer* l, char delim, int line, int col, const char* pr
     }
     buf[bi] = '\0';
     
-    Token t = make_tok(delim == '"' ? TOK_STR_DOUBLE : TOK_STR_SINGLE, buf, line, col);
+    t = make_tok(delim == '"' ? TOK_STR_DOUBLE : TOK_STR_SINGLE, buf, line, col);
     free(buf);
     return t;
 }
@@ -317,9 +322,9 @@ static int follows_be(Lexer* l) {
     /* skip spaces */
     size_t saved = l->pos;
     int saved_line = l->line, saved_col = l->col;
+    int res = 0;
     while (!at_end(l) && (peek_ch(l) == ' ' || peek_ch(l) == '\t'))
         advance_ch(l);
-    int res = 0;
     if (!at_end(l) && l->pos + 1 < l->length &&
         l->source[l->pos] == 'b' && l->source[l->pos+1] == 'e' &&
         (l->pos + 2 >= l->length || !isalnum(l->source[l->pos+2]))) {
@@ -333,11 +338,13 @@ static int follows_be(Lexer* l) {
 
 /* ── Core: produce one token ────────────────────────────────── */
 static Token scan_one(Lexer* l) {
+    int line, col;
+    char c;
     skip_spaces(l);
     if (at_end(l)) return make_tok(TOK_EOF, NULL, l->line, l->col);
 
-    int line = l->line, col = l->col;
-    char c = peek_ch(l);
+    line = l->line; col = l->col;
+    c = peek_ch(l);
 
     /* Newline / semicolon → statement separator */
     if (c == '\n' || c == ';') {
@@ -363,11 +370,12 @@ static Token scan_one(Lexer* l) {
         size_t saved_pos = l->pos;
         int saved_line = l->line, saved_col = l->col;
         char prefix[10]; int pi = 0;
+        char n;
         while (!at_end(l) && isalpha(peek_ch(l)) && pi < 9) {
             prefix[pi++] = advance_ch(l);
         }
         prefix[pi] = '\0';
-        char n = peek_ch(l);
+        n = peek_ch(l);
         if ((n == '"' || n == '\'') && (
             !strcmp(prefix, "r") || !strcmp(prefix, "R") ||
             !strcmp(prefix, "u") || !strcmp(prefix, "U") ||
@@ -405,10 +413,11 @@ static Token scan_one(Lexer* l) {
     /* Identifiers and keywords */
     if (isalpha(c) || c == '_') {
         char buf[256]; int bi = 0;
+        TokenType kw;
         while (!at_end(l) && (isalnum(peek_ch(l)) || peek_ch(l) == '_'))
             buf[bi++] = advance_ch(l);
         buf[bi] = '\0';
-        TokenType kw = lookup_keyword(buf);
+        kw = lookup_keyword(buf);
         return make_tok(kw, kw == TOK_IDENT ? buf : NULL, line, col);
     }
 
@@ -483,11 +492,13 @@ static Token scan_one(Lexer* l) {
         case '}': return make_tok(TOK_RBRACE,     NULL, line, col);
         case ':': return make_tok(TOK_COLON,      NULL, line, col);
         case ',': return make_tok(TOK_COMMA,      NULL, line, col);
+        case '?': return make_tok(TOK_QUESTION,   NULL, line, col);
         case '.': 
-            // We already checked for leading dot float above, so this is just a dot.
+            /* We already checked for leading dot float above, so this is just a dot. */
             return make_tok(TOK_DOT,        NULL, line, col);
         default: {
-            char err[4] = {c, '\0'};
+            char err[4];
+            err[0] = c; err[1] = '\0';
             return make_tok(TOK_ERROR, err, line, col);
         }
     }

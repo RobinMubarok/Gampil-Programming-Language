@@ -31,9 +31,11 @@ void sym_push_scope(SymTable* st) {
 }
 
 void sym_pop_scope(SymTable* st) {
+    SymScope* scope;
+    int i;
     if (st->depth < 0) return;
-    SymScope* scope = st->scopes[st->depth];
-    for (int i = 0; i < SYM_BUCKET_COUNT; i++) {
+    scope = st->scopes[st->depth];
+    for (i = 0; i < SYM_BUCKET_COUNT; i++) {
         Symbol* s = scope->buckets[i];
         while (s) {
             Symbol* next = s->next;
@@ -54,18 +56,20 @@ void symtable_free(SymTable* st) {
 
 int sym_declare(SymTable* st, const char* name, GampilType type,
                 int is_pointer, int* array_sizes, int num_dims, int is_dynamic) {
+    Symbol* sym;
+    unsigned int h = hash_str(name);
     SymScope* scope = st->scopes[st->depth];
-    unsigned int h  = hash_str(name);
     /* Check redeclaration in current scope */
-    for (Symbol* s = scope->buckets[h]; s; s = s->next)
-        if (strcmp(s->name, name) == 0) return -1;
-    Symbol* sym    = (Symbol*)calloc(1, sizeof(Symbol));
+    for (sym = scope->buckets[h]; sym; sym = sym->next)
+        if (strcmp(sym->name, name) == 0) return -1;
+    sym = (Symbol*)calloc(1, sizeof(Symbol));
     sym->name       = strdup(name);
     sym->type       = type;
     sym->is_pointer = is_pointer;
     sym->num_dims   = num_dims;
     if (array_sizes && num_dims > 0) {
-        for (int i = 0; i < num_dims && i < 4; i++) {
+        int i;
+        for (i = 0; i < num_dims && i < 4; i++) {
             sym->array_sizes[i] = array_sizes[i];
         }
     }
@@ -79,9 +83,11 @@ int sym_declare_func(SymTable* st, const char* name,
                      GampilType ret_type, AstList* params) {
     SymScope* scope = st->scopes[st->depth];
     unsigned int h  = hash_str(name);
-    for (Symbol* s = scope->buckets[h]; s; s = s->next)
+    Symbol* s;
+    Symbol* sym;
+    for (s = scope->buckets[h]; s; s = s->next)
         if (strcmp(s->name, name) == 0) return -1;
-    Symbol* sym      = (Symbol*)calloc(1, sizeof(Symbol));
+    sym = (Symbol*)calloc(1, sizeof(Symbol));
     sym->name         = strdup(name);
     sym->type         = ret_type;
     sym->is_function  = 1;
@@ -94,10 +100,12 @@ int sym_declare_func(SymTable* st, const char* name,
 
 Symbol* sym_lookup(SymTable* st, const char* name) {
     unsigned int h = hash_str(name);
-    for (int d = st->depth; d >= 0; d--) {
+    int d;
+    for (d = st->depth; d >= 0; d--) {
         SymScope* scope = st->scopes[d];
+        Symbol* s;
         if (!scope) continue;
-        for (Symbol* s = scope->buckets[h]; s; s = s->next)
+        for (s = scope->buckets[h]; s; s = s->next)
             if (strcmp(s->name, name) == 0) return s;
     }
     return NULL;

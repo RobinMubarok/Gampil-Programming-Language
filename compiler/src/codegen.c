@@ -27,12 +27,13 @@ static void emit(CodegenCtx* ctx, const char* fmt, ...) {
 }
 
 static void emit_indent(CodegenCtx* ctx) {
-    for (int i = 0; i < ctx->indent; i++) fprintf(ctx->out, "    ");
+    int i;
+    for (i = 0; i < ctx->indent; i++) fprintf(ctx->out, "    ");
 }
 
 static void emit_line(CodegenCtx* ctx, const char* fmt, ...) {
-    emit_indent(ctx);
     va_list ap;
+    emit_indent(ctx);
     va_start(ap, fmt);
     vfprintf(ctx->out, fmt, ap);
     va_end(ap);
@@ -60,8 +61,9 @@ CodegenCtx* codegen_new(FILE* out) {
 }
 
 void codegen_free(CodegenCtx* ctx) {
+    int i;
     symtable_free(ctx->symtable);
-    for (int i = 0; i < ctx->py_count; i++) free(ctx->py_snippets[i]);
+    for (i = 0; i < ctx->py_count; i++) free(ctx->py_snippets[i]);
     free(ctx->py_snippets);
     free(ctx);
 }
@@ -86,27 +88,30 @@ static GampilType infer_type(AstNode* n) {
 /* Generate C type for var_decl or param */
 static void emit_type_decl(CodegenCtx* ctx, GampilType t, int is_pointer,
                             int* array_sizes, int num_dims, const char* name, AstNode* decl_node) {
+    int i, d, p;
     if (t == GTYPE_DYNAMIC) t = GTYPE_NUM64; /* Treat dynamic as 64-bit int natively */
     if (t == GTYPE_REG) {
         emit(ctx, "register int %s __asm__(\"%s\")", name, (decl_node && decl_node->kind == AST_VAR_DECL && decl_node->as.var_decl.reg_name) ? decl_node->as.var_decl.reg_name : "eax");
         return;
     }
     if (t == GTYPE_FIELD)   {
+        AstNode* init;
         emit(ctx, "struct { ");
-        AstNode* init = (decl_node && decl_node->kind == AST_VAR_DECL) ? decl_node->as.var_decl.initializer : NULL;
+        init = (decl_node && decl_node->kind == AST_VAR_DECL) ? decl_node->as.var_decl.initializer : NULL;
         if (init && init->kind == AST_TABLE_LIT) {
-            int i = 0;
-            for (AstList* e = init->as.table.elements; e; e = e->next, i++) {
+            AstList* e;
+            i = 0;
+            for (e = init->as.table.elements; e; e = e->next, i++) {
                 AstNode* elem = e->node;
                 if (elem->kind == AST_MULTI_ASSIGN && count_list(elem->as.multi_assign.targets) == 1) {
                     elem = elem->as.multi_assign.targets->node;
                 }
                 if (elem->kind == AST_VAR_DECL) {
                     emit(ctx, "%s", gtype_to_c(elem->as.var_decl.type));
-                    for (int p=0; p < elem->as.var_decl.is_pointer; p++) emit(ctx, "*");
+                    for (p = 0; p < elem->as.var_decl.is_pointer; p++) emit(ctx, "*");
                     if (elem->as.var_decl.num_dims > 0) {
                         emit(ctx, " %s", elem->as.var_decl.name);
-                        for(int d=0; d<elem->as.var_decl.num_dims; d++) emit(ctx, "[%d]", elem->as.var_decl.array_sizes[d]);
+                        for (d = 0; d < elem->as.var_decl.num_dims; d++) emit(ctx, "[%d]", elem->as.var_decl.array_sizes[d]);
                         emit(ctx, "; ");
                     }
                     else emit(ctx, " %s; ", elem->as.var_decl.name);
@@ -118,14 +123,15 @@ static void emit_type_decl(CodegenCtx* ctx, GampilType t, int is_pointer,
                 }
             }
         } else if (decl_node && decl_node->kind == AST_VAR_DECL && decl_node->as.var_decl.field_params) {
-            int i = 0;
-            for (AstList* f = decl_node->as.var_decl.field_params; f; f = f->next, i++) {
+            AstList* f;
+            i = 0;
+            for (f = decl_node->as.var_decl.field_params; f; f = f->next, i++) {
                 AstNode* fn = f->node;
                 emit(ctx, "%s", gtype_to_c(fn->as.var_decl.type));
-                for (int p=0; p < fn->as.var_decl.is_pointer; p++) emit(ctx, "*");
+                for (p = 0; p < fn->as.var_decl.is_pointer; p++) emit(ctx, "*");
                 if (fn->as.var_decl.num_dims > 0) {
                     emit(ctx, " _%d", i);
-                    for(int d=0; d<fn->as.var_decl.num_dims; d++) emit(ctx, "[%d]", fn->as.var_decl.array_sizes[d]);
+                    for (d = 0; d < fn->as.var_decl.num_dims; d++) emit(ctx, "[%d]", fn->as.var_decl.array_sizes[d]);
                     emit(ctx, "; ");
                 }
                 else emit(ctx, " _%d; ", i);
@@ -134,20 +140,20 @@ static void emit_type_decl(CodegenCtx* ctx, GampilType t, int is_pointer,
             emit(ctx, "int _raw; ");
         }
         emit(ctx, "}");
-        for (int i = 0; i < is_pointer; i++) emit(ctx, "*");
+        for (i = 0; i < is_pointer; i++) emit(ctx, "*");
         if (num_dims > 0) {
             emit(ctx, " %s", name);
-            for(int d=0; d<num_dims; d++) emit(ctx, "[%d]", array_sizes[d]);
+            for (d = 0; d < num_dims; d++) emit(ctx, "[%d]", array_sizes[d]);
         }
         else emit(ctx, " %s", name);
         return;
     }
     emit(ctx, "%s", gtype_to_c(t));
-    for (int i = 0; i < is_pointer; i++) emit(ctx, "*");
+    for (i = 0; i < is_pointer; i++) emit(ctx, "*");
     
     if (num_dims > 0) {
         emit(ctx, " %s", name);
-        for(int d=0; d<num_dims; d++) emit(ctx, "[%d]", array_sizes[d]);
+        for (d = 0; d < num_dims; d++) emit(ctx, "[%d]", array_sizes[d]);
     } else {
         emit(ctx, " %s", name);
     }
@@ -159,7 +165,8 @@ static int is_asm_instruction(const char* name) {
         "push", "pop", "call", "ret", "int", "nop", "inc", "dec", "xor", "or", "and", "shl", "shr", "lea",
         NULL
     };
-    for (int i = 0; insts[i]; i++) {
+    int i;
+    for (i = 0; insts[i]; i++) {
         if (strcmp(insts[i], name) == 0) return 1;
     }
     return 0;
@@ -168,6 +175,12 @@ static int is_asm_instruction(const char* name) {
 /* ── Python runtime bridge ──────────────────────────────────── */
 
 static void emit_pyruntime_call(CodegenCtx* ctx, const char* snippet) {
+    const char* c;
+    const char* py_cmd;
+    const char* rt_path;
+    char esc_rt[2048];
+    int i, j;
+
     /* Write snippet to a temp file and call python runtime */
     emit_indent(ctx);
     emit(ctx, "{\n");
@@ -178,7 +191,7 @@ static void emit_pyruntime_call(CodegenCtx* ctx, const char* snippet) {
     emit_indent(ctx);
     emit(ctx, "fprintf(_pyf, \"%%s\", ");
     emit(ctx, "\"");
-    for (const char* c = snippet; *c; c++) {
+    for (c = snippet; *c; c++) {
         if (*c == '"')  emit(ctx, "\\\"");
         else if (*c == '\n') emit(ctx, "\\n");
         else if (*c == '\\') emit(ctx, "\\\\");
@@ -188,13 +201,13 @@ static void emit_pyruntime_call(CodegenCtx* ctx, const char* snippet) {
     emit_line(ctx, "fclose(_pyf);");
     ctx->indent--;
     emit_line(ctx, "}");
-    const char* py_cmd = g_python_cmd ? g_python_cmd : "python";
-    const char* rt_path = g_runtime_path ? g_runtime_path : "gampil_runtime.py";
+    py_cmd = g_python_cmd ? g_python_cmd : "python";
+    rt_path = g_runtime_path ? g_runtime_path : "gampil_runtime.py";
     
     /* Escape backslashes for C string literal */
-    char esc_rt[2048] = {0};
-    int j = 0;
-    for (int i = 0; rt_path[i] && j < 2046; i++) {
+    memset(esc_rt, 0, sizeof(esc_rt));
+    j = 0;
+    for (i = 0; rt_path[i] && j < 2046; i++) {
         if (rt_path[i] == '\\') {
             esc_rt[j++] = '\\';
             esc_rt[j++] = '\\';
@@ -258,7 +271,8 @@ static int is_python_cast_name(const char* name) {
         "frozenset", "bool", "complex", "bytes", "bytearray",
         "range", "type", NULL
     };
-    for (int i = 0; py_casts[i]; i++) {
+    int i;
+    for (i = 0; py_casts[i]; i++) {
         if (strcmp(name, py_casts[i]) == 0) return 1;
     }
     return 0;
@@ -293,6 +307,7 @@ static int expr_has_python_cast(CodegenCtx* ctx, AstNode* n) {
         case AST_PRINT_CALL:
         case AST_PRINTN_CALL: {
             Symbol* s = NULL;
+            AstList* arg;
             if (n->kind == AST_CALL_EXPR && n->as.call.callee) {
                 if (n->as.call.callee->kind == AST_IDENT) {
                     char* cname = n->as.call.callee->as.ident.name;
@@ -302,16 +317,18 @@ static int expr_has_python_cast(CodegenCtx* ctx, AstNode* n) {
                     return 0; /* Dynamic higher order call, not implicitly python */
                 }
             }
-            for (AstList* arg = n->as.call.args; arg; arg = arg->next) {
+            for (arg = n->as.call.args; arg; arg = arg->next) {
                 if (expr_has_python_cast(ctx, arg->node)) return 1;
             }
             return 0;
         }
-        case AST_TABLE_LIT:
-            for (AstList* el = n->as.table.elements; el; el = el->next) {
+        case AST_TABLE_LIT: {
+            AstList* el;
+            for (el = n->as.table.elements; el; el = el->next) {
                 if (expr_has_python_cast(ctx, el->node)) return 1;
             }
             return 0;
+        }
         default: return 0;
     }
 }
@@ -330,9 +347,10 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
             break;
         case AST_COMPLEX_LIT: {
             char buf[128];
+            int len;
             strncpy(buf, n->as.complex_lit.value, sizeof(buf)-1);
             buf[sizeof(buf)-1] = '\0';
-            int len = strlen(buf);
+            len = strlen(buf);
             if (len > 0 && (buf[len-1] == 'j' || buf[len-1] == 'J')) {
                 buf[len-1] = '\0';
             }
@@ -343,33 +361,37 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
             /* Check if this is an f-string */
             int is_fstring = 0;
             if (n->as.str_lit.prefix) {
-                for (int i = 0; n->as.str_lit.prefix[i]; i++) {
+                int i;
+                for (i = 0; n->as.str_lit.prefix[i]; i++) {
                     if (n->as.str_lit.prefix[i] == 'f' || n->as.str_lit.prefix[i] == 'F') is_fstring = 1;
                 }
             }
             if (is_fstring) {
+                const char* src;
+                char args_buf[2048];
+                int args_len = 0;
+                memset(args_buf, 0, sizeof(args_buf));
                 /* Native C f-string using GCC statement expression:
                  * ({ char* _fb = malloc(1024); snprintf(_fb, 1024, "fmt", args...); _fb; })
                  * Parse the string value to find {var} interpolations.
                  */
                 emit(ctx, "({ char* _fb = (char*)malloc(1024); snprintf(_fb, 1024, \"");
                 /* Build format string and collect args */
-                const char* src = n->as.str_lit.value;
-                char args_buf[2048] = {0};
-                int args_len = 0;
+                src = n->as.str_lit.value;
                 while (*src) {
                     if (*src == '{') {
-                        src++;
-                        /* Extract variable name */
                         char varname[128];
                         int vi = 0;
+                        Symbol* vs;
+                        src++;
+                        /* Extract variable name */
                         while (*src && *src != '}' && vi < 126) {
                             varname[vi++] = *src++;
                         }
                         varname[vi] = '\0';
                         if (*src == '}') src++;
                         /* Look up type in symtable to choose format specifier */
-                        Symbol* vs = sym_lookup(ctx->symtable, varname);
+                        vs = sym_lookup(ctx->symtable, varname);
                         if (vs) {
                             switch (vs->type) {
                                 case GTYPE_RAT32: case GTYPE_RAT64: case GTYPE_RAT128:
@@ -421,9 +443,10 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
                 }
                 emit(ctx, "\"%s); (void*)_fb; })", args_buf);
             } else {
+                const char* c;
                 /* Normal string literal */
                 emit(ctx, "\"");
-                for (const char* c = n->as.str_lit.value; *c; c++) {
+                for (c = n->as.str_lit.value; *c; c++) {
                     if (*c == '"') emit(ctx, "\\\"");
                     else if (*c == '\n') emit(ctx, "\\n");
                     else if (*c == '\\') emit(ctx, "\\\\");
@@ -442,9 +465,26 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
         case AST_ELSE_EXPR:
             emit(ctx, "_else_flag");
             break;
-        case AST_IDENT:
-            emit(ctx, "%s", n->as.ident.name);
+        case AST_IDENT: {
+            Symbol* s = sym_lookup(ctx->symtable, n->as.ident.name);
+            if (s && s->is_function) {
+                int first = 1;
+                AstList* pa;
+                emit(ctx, "%s(", n->as.ident.name);
+                for (pa = s->func_params; pa; pa = pa->next) {
+                    if (!first) emit(ctx, ", ");
+                    first = 0;
+                    if (pa->node && pa->node->as.param.default_val)
+                        gen_expr(ctx, pa->node->as.param.default_val);
+                    else
+                        emit(ctx, "0");
+                }
+                emit(ctx, ")");
+            } else {
+                emit(ctx, "%s", n->as.ident.name);
+            }
             break;
+        }
         case AST_ADDR_OF:
             emit(ctx, "&");
             gen_expr(ctx, n->as.addr_of.target);
@@ -517,6 +557,16 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
             /* C side initialization is 0 for dynamic variables */
             emit(ctx, "0");
             break;
+        case AST_CAST_EXPR: {
+            int p;
+            emit(ctx, "((");
+            emit(ctx, "%s", gtype_to_c(n->as.cast_expr.target_type));
+            for (p = 0; p < n->as.cast_expr.is_pointer; p++) emit(ctx, "*");
+            emit(ctx, ")(");
+            gen_expr(ctx, n->as.cast_expr.expr);
+            emit(ctx, "))");
+            break;
+        }
         case AST_CALL_EXPR: {
             Symbol* func_sym = NULL;
             int is_asm = 0;
@@ -525,7 +575,7 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
             if (n->as.call.callee && n->as.call.callee->kind == AST_IDENT) {
                 cname = n->as.call.callee->as.ident.name;
                 func_sym = sym_lookup(ctx->symtable, cname);
-                is_asm = is_asm_instruction(cname);
+                is_asm = (!func_sym) && is_asm_instruction(cname);
             }
 
             if (!func_sym && !is_asm && cname) {
@@ -535,7 +585,8 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
 
             if (is_asm) {
                 int argc = 0;
-                for (AstList* a = n->as.call.args; a; a = a->next) argc++;
+                AstList* a;
+                for (a = n->as.call.args; a; a = a->next) argc++;
                 
                 if (argc == 0) {
                     emit(ctx, "__asm__ (\"%s\")", cname);
@@ -557,17 +608,19 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
                     gen_expr(ctx, n->as.call.args->next->node);
                     emit(ctx, "))");
                 } else {
+                    int i;
                     emit(ctx, "__asm__ (\"%s", cname);
-                    for (int i = 0; i < argc; i++) {
+                    for (i = 0; i < argc; i++) {
                         emit(ctx, " %%%d%c", i, (i == argc - 1) ? '"' : ',');
                     }
                     emit(ctx, " : \"=g\"(");
                     gen_expr(ctx, n->as.call.args->node);
                     emit(ctx, ")");
                     if (argc > 1) {
-                        emit(ctx, " : ");
                         int first = 1;
-                        for (AstList* a = n->as.call.args->next; a; a = a->next) {
+                        AstList* a;
+                        emit(ctx, " : ");
+                        for (a = n->as.call.args->next; a; a = a->next) {
                             if (!first) emit(ctx, ", ");
                             first = 0;
                             emit(ctx, "\"g\"(");
@@ -588,9 +641,9 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
                 emit(ctx, ")(");
             }
 
+            {
             AstList* expected_param = func_sym ? func_sym->func_params : NULL;
             AstList* provided_arg = n->as.call.args;
-            
             int first = 1;
             while (provided_arg || expected_param) {
                 if (!first) emit(ctx, ", ");
@@ -613,15 +666,17 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
                 if (expected_param) expected_param = expected_param->next;
             }
             emit(ctx, ")");
+            }
             break;
         }
         case AST_PRINTF_CALL:
         case AST_PRINTN_CALL:
         case AST_PRINT_CALL: {
             int is_printn = (n->kind == AST_PRINTN_CALL);
-            emit(ctx, "printf(");
             int first = 1;
-            for (AstList* a = n->as.call.args; a; a = a->next) {
+            AstList* a;
+            emit(ctx, "printf(");
+            for (a = n->as.call.args; a; a = a->next) {
                 if (!first) emit(ctx, ", ");
                 first = 0;
                 if (a->node->kind == AST_ASSIGN_STMT)
@@ -637,12 +692,14 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
             break;
         }
         case AST_TABLE_LIT: {
-            emit(ctx, "{");
             int first = 1;
-            for (AstList* e = n->as.table.elements; e; e = e->next) {
+            AstList* e;
+            emit(ctx, "{");
+            for (e = n->as.table.elements; e; e = e->next) {
+                AstNode* elem;
                 if (!first) emit(ctx, ", ");
                 first = 0;
-                AstNode* elem = e->node;
+                elem = e->node;
                 if (elem->kind == AST_MULTI_ASSIGN && count_list(elem->as.multi_assign.targets) == 1) {
                     elem = elem->as.multi_assign.values->node;
                 }
@@ -680,8 +737,8 @@ static void gen_compound_op(CodegenCtx* ctx, TokenType op) {
 /* ── Python runtime bridge ──────────────────────────────────── */
 
 static void ast_to_python(AstNode* n, char* buf, size_t maxlen) {
-    if (!n) { strncat(buf, "None", maxlen); return; }
     char tmp[256];
+    if (!n) { strncat(buf, "None", maxlen); return; }
     switch (n->kind) {
         case AST_INT_LIT: snprintf(tmp, sizeof(tmp), "%lld", n->as.int_lit.value); strncat(buf, tmp, maxlen); break;
         case AST_FLOAT_LIT: snprintf(tmp, sizeof(tmp), "%g", n->as.float_lit.value); strncat(buf, tmp, maxlen); break;
@@ -699,9 +756,10 @@ static void ast_to_python(AstNode* n, char* buf, size_t maxlen) {
         case AST_NIL_LIT: strncat(buf, "None", maxlen); break;
         case AST_IDENT: strncat(buf, n->as.ident.name, maxlen); break;
         case AST_TABLE_LIT: {
-            strncat(buf, "GampilTable(", maxlen);
             int first = 1;
-            for (AstList* e = n->as.table.elements; e; e = e->next) {
+            AstList* e;
+            strncat(buf, "GampilTable(", maxlen);
+            for (e = n->as.table.elements; e; e = e->next) {
                 if (!first) strncat(buf, ", ", maxlen);
                 first = 0;
                 if (e->node->kind == AST_VAR_DECL) {
@@ -753,6 +811,8 @@ static void ast_to_python(AstNode* n, char* buf, size_t maxlen) {
         case AST_PRINTF_CALL:
         case AST_PRINTN_CALL:
         case AST_PRINT_CALL: {
+            int first = 1;
+            AstList* a;
             if (n->kind == AST_PRINTF_CALL) strncat(buf, "printf", maxlen);
             else if (n->kind == AST_PRINTN_CALL) strncat(buf, "printn", maxlen);
             else if (n->kind == AST_PRINT_CALL) strncat(buf, "print", maxlen);
@@ -765,8 +825,7 @@ static void ast_to_python(AstNode* n, char* buf, size_t maxlen) {
             }
             
             strncat(buf, "(", maxlen);
-            int first = 1;
-            for (AstList* a = n->as.call.args; a; a = a->next) {
+            for (a = n->as.call.args; a; a = a->next) {
                 if (!first) strncat(buf, ", ", maxlen);
                 first = 0;
                 if (a->node->kind == AST_ASSIGN_STMT) {
@@ -850,6 +909,7 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
             }
 
             emit_indent(ctx);
+            if (n->as.var_decl.is_const) emit(ctx, "const ");
             emit_type_decl(ctx, n->as.var_decl.type, n->as.var_decl.is_pointer,
                            n->as.var_decl.array_sizes, n->as.var_decl.num_dims, n->as.var_decl.name, n);
             
@@ -870,6 +930,17 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
         /* ── Assignment ───────────────────────────────────── */
         case AST_ASSIGN_STMT: {
             emit_indent(ctx);
+            if (n->as.assign.from_let && n->as.assign.op == TOK_BE &&
+                n->as.assign.target_expr->kind == AST_IDENT) {
+                const char* vname = n->as.assign.target_expr->as.ident.name;
+                if (!sym_lookup(ctx->symtable, vname)) {
+                    emit(ctx, "long long %s = ", vname);
+                    gen_expr(ctx, n->as.assign.value);
+                    emit(ctx, ";\n");
+                    sym_declare(ctx->symtable, vname, GTYPE_DYNAMIC, 0, NULL, 0, 1);
+                    break;
+                }
+            }
             gen_expr(ctx, n->as.assign.target_expr);
             emit(ctx, " ");
             gen_compound_op(ctx, n->as.assign.op);
@@ -900,13 +971,15 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
         /* ── Multi-Assignment (varmult) ───────────────────── */
         case AST_MULTI_ASSIGN: {
             char unique[64];
-            snprintf(unique, sizeof(unique), "_varmult_%d_%d", n->line, n->col);
-            
             int val_count = 0;
-            for (AstList* v = n->as.multi_assign.values; v; v = v->next) val_count++;
-            
             int target_count = 0;
-            for (AstList* t = n->as.multi_assign.targets; t; t = t->next) target_count++;
+            AstList* v;
+            AstList* t;
+            int ti = 0;
+
+            snprintf(unique, sizeof(unique), "_varmult_%d_%d", n->line, n->col);
+            for (v = n->as.multi_assign.values; v; v = v->next) val_count++;
+            for (t = n->as.multi_assign.targets; t; t = t->next) target_count++;
             
             if (target_count == 1) {
                 AstNode* target = n->as.multi_assign.targets->node;
@@ -936,7 +1009,7 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
                 emit(ctx, ";\n");
             } else {
                 int vi = 0;
-                for (AstList* v = n->as.multi_assign.values; v; v = v->next, vi++) {
+                for (v = n->as.multi_assign.values; v; v = v->next, vi++) {
                     emit_indent(ctx);
                     emit(ctx, "%s %s_%d = ", gtype_to_c(infer_type(v->node)), unique, vi);
                     gen_expr(ctx, v->node);
@@ -944,8 +1017,7 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
                 }
             }
             
-            int ti = 0;
-            for (AstList* t = n->as.multi_assign.targets; t; t = t->next, ti++) {
+            for (t = n->as.multi_assign.targets; t; t = t->next, ti++) {
                 AstNode* target = t->node;
                 char* tmp_name = (val_count == 1 && target_count > 1) ? "_shared" : NULL;
                 char tmp_buf[32];
@@ -975,13 +1047,14 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
 
         /* ── If-statement: Parallel Guard Branching ───────── */
         case AST_IF_STMT: {
+            int gi = 0;
+            GuardClause* g;
             emit_indent(ctx); emit(ctx, "/* --- Parallel Guard Block --- */\n");
             emit_indent(ctx); emit(ctx, "{\n");
             ctx->indent++;
             emit_line(ctx, "int _else_flag = 1;");
             
-            int gi = 0;
-            for (GuardClause* g = n->as.if_stmt.guards; g; g = g->next, gi++) {
+            for (g = n->as.if_stmt.guards; g; g = g->next, gi++) {
                 emit_indent(ctx);
                 emit(ctx, "int _guard%d = (", gi);
                 if (g->cond) gen_expr(ctx, g->cond);
@@ -992,7 +1065,7 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
             }
             
             gi = 0;
-            for (GuardClause* g = n->as.if_stmt.guards; g; g = g->next, gi++) {
+            for (g = n->as.if_stmt.guards; g; g = g->next, gi++) {
                 emit_indent(ctx); emit(ctx, "if (_guard%d) {\n", gi);
                 ctx->indent++;
                 gen_block(ctx, g->body);
@@ -1030,18 +1103,28 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
             }
 
             /* Case 3: foreach  redo arrs [quite] as iters: */
+            {
+            int ai = 0;
+            AstList* al;
+            AstNode* first_arr;
+            char first_arr_name[256];
+            int first_arr_size = 0;
+            char idx_name[64];
+            int i_idx = 0;
+            AstList* curr_arr;
+            AstList* it;
+
             emit_indent(ctx);
             emit(ctx, "{\n");
             ctx->indent++;
             
-            int ai = 0;
-            for (AstList* al = n->as.redo_loop.arrays; al; al = al->next, ai++) {
+            for (al = n->as.redo_loop.arrays; al; al = al->next, ai++) {
                 AstNode* arr_expr = al->node;
                 if (arr_expr->kind == AST_TABLE_LIT) {
                     int n_elems = 0;
-                    for (AstList* el = arr_expr->as.table.elements; el; el = el->next) n_elems++;
-                    
+                    AstList* el;
                     GampilType elem_type = GTYPE_NUM64;
+                    for (el = arr_expr->as.table.elements; el; el = el->next) n_elems++;
                     if (arr_expr->as.table.elements)
                         elem_type = infer_type(arr_expr->as.table.elements->node);
                         
@@ -1052,23 +1135,24 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
                 }
             }
             
-            AstNode* first_arr = n->as.redo_loop.arrays ? n->as.redo_loop.arrays->node : NULL;
-            char first_arr_name[256] = "unknown";
-            int first_arr_size = 0;
+            first_arr = n->as.redo_loop.arrays ? n->as.redo_loop.arrays->node : NULL;
+            strcpy(first_arr_name, "unknown");
             if (first_arr) {
                 if (first_arr->kind == AST_TABLE_LIT) {
                     int n_elems = 0;
-                    for (AstList* el = first_arr->as.table.elements; el; el = el->next) n_elems++;
+                    AstList* el;
+                    for (el = first_arr->as.table.elements; el; el = el->next) n_elems++;
                     first_arr_size = n_elems;
                     sprintf(first_arr_name, "_tmp_arr_%d_0", n->line);
                 } else if (first_arr->kind == AST_IDENT) {
+                    Symbol* s;
                     strncpy(first_arr_name, first_arr->as.ident.name, sizeof(first_arr_name)-1);
-                    Symbol* s = sym_lookup(ctx->symtable, first_arr_name);
+                    first_arr_name[sizeof(first_arr_name)-1] = '\0';
+                    s = sym_lookup(ctx->symtable, first_arr_name);
                     if (s && s->num_dims > 0) first_arr_size = s->array_sizes[0];
                 }
             }
             
-            char idx_name[64];
             sprintf(idx_name, "_idx_%d", n->line);
             
             emit_indent(ctx);
@@ -1079,9 +1163,8 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
             }
             ctx->indent++;
             
-            int i_idx = 0;
-            AstList* curr_arr = n->as.redo_loop.arrays;
-            for (AstList* it = n->as.redo_loop.iters; it && curr_arr; it = it->next, curr_arr = curr_arr->next, i_idx++) {
+            curr_arr = n->as.redo_loop.arrays;
+            for (it = n->as.redo_loop.iters; it && curr_arr; it = it->next, curr_arr = curr_arr->next, i_idx++) {
                 AstNode* iter_var = it->node;
                 AstNode* arr_node = curr_arr->node;
                 
@@ -1124,6 +1207,7 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
             
             ctx->indent--;
             emit_indent(ctx); emit(ctx, "}\n");
+            }
             break;
         }
 
@@ -1175,6 +1259,8 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
         /* ── Function declaration ─────────────────────────── */
         case AST_FUNC_DECL: {
             GampilType ret = n->as.func_decl.ret_type;
+            int first = 1;
+            AstList* pa;
             emit(ctx, "\n");
             emit_indent(ctx);
             if (ret == GTYPE_BITOFF) emit(ctx, "void");
@@ -1182,8 +1268,7 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
             emit(ctx, " %s(", n->as.func_decl.name);
 
             /* Parameters */
-            int first = 1;
-            for (AstList* pa = n->as.func_decl.params; pa; pa = pa->next) {
+            for (pa = n->as.func_decl.params; pa; pa = pa->next) {
                 AstNode* pm = pa->node;
                 if (!first) emit(ctx, ", ");
                 first = 0;
@@ -1195,7 +1280,7 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
 
             /* Emit default values as assignments at top of body */
             sym_push_scope(ctx->symtable);
-            for (AstList* pa = n->as.func_decl.params; pa; pa = pa->next) {
+            for (pa = n->as.func_decl.params; pa; pa = pa->next) {
                 AstNode* pm = pa->node;
                 sym_declare(ctx->symtable, pm->as.param.name,
                             pm->as.param.type, pm->as.param.is_pointer, NULL, 0, 0);
@@ -1220,19 +1305,24 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
 }
 
 static void gen_block(CodegenCtx* ctx, AstNode* block) {
+    AstList* s;
     if (!block) return;
     sym_push_scope(ctx->symtable);
-    for (AstList* s = block->as.block.stmts; s; s = s->next)
+    for (s = block->as.block.stmts; s; s = s->next)
         gen_node(ctx, s->node);
     sym_pop_scope(ctx->symtable);
 }
 
 /* ── Forward-declare all functions (for mutual recursion) ────── */
 static void emit_forward_decls(CodegenCtx* ctx, AstNode* program) {
-    for (AstList* d = program->as.program.decls; d; d = d->next) {
+    AstList* d;
+    for (d = program->as.program.decls; d; d = d->next) {
         AstNode* n = d->node;
+        GampilType ret;
+        int first = 1;
+        AstList* pa;
         if (!n || n->kind != AST_FUNC_DECL) continue;
-        GampilType ret = n->as.func_decl.ret_type;
+        ret = n->as.func_decl.ret_type;
         if (ret == GTYPE_BITOFF) emit(ctx, "void");
         else emit(ctx, "%s", gtype_to_c(ret));
         if (strcmp(n->as.func_decl.name, "algo") == 0) {
@@ -1240,8 +1330,7 @@ static void emit_forward_decls(CodegenCtx* ctx, AstNode* program) {
         } else {
             emit(ctx, " %s(", n->as.func_decl.name);
         }
-        int first = 1;
-        for (AstList* pa = n->as.func_decl.params; pa; pa = pa->next) {
+        for (pa = n->as.func_decl.params; pa; pa = pa->next) {
             AstNode* pm = pa->node;
             if (!first) emit(ctx, ", ");
             first = 0;
@@ -1256,6 +1345,11 @@ static void emit_forward_decls(CodegenCtx* ctx, AstNode* program) {
 
 /* ── Main entry: generate full C file ──────────────────────── */
 int codegen_run(CodegenCtx* ctx, AstNode* program) {
+    AstNode* main_func = NULL;
+    AstList* others    = NULL;
+    AstList* d;
+    AstList* cur;
+
     if (!program) return -1;
 
     /* C file header */
@@ -1272,10 +1366,7 @@ int codegen_run(CodegenCtx* ctx, AstNode* program) {
     emit(ctx, "\n");
 
     /* Find main function — it must be named 'main' in Gampil */
-    AstNode* main_func = NULL;
-    AstList* others    = NULL;
-
-    for (AstList* d = program->as.program.decls; d; d = d->next) {
+    for (d = program->as.program.decls; d; d = d->next) {
         AstNode* n = d->node;
         if (!n) continue;
         if (n->kind == AST_FUNC_DECL &&
@@ -1287,7 +1378,7 @@ int codegen_run(CodegenCtx* ctx, AstNode* program) {
     }
 
     /* Generate non-main functions first */
-    for (AstList* d = others; d; d = d->next) {
+    for (d = others; d; d = d->next) {
         AstNode* n = d->node;
         if (n) gen_node(ctx, n);
     }
@@ -1296,11 +1387,12 @@ int codegen_run(CodegenCtx* ctx, AstNode* program) {
     if (main_func) {
         /* Gampil algo becomes _gampil_algo */
         GampilType ret = main_func->as.func_decl.ret_type;
+        int first = 1;
+        AstList* pa;
         if (ret == GTYPE_BITOFF) emit(ctx, "\nvoid _gampil_algo(");
         else emit(ctx, "\n%s _gampil_algo(", gtype_to_c(ret));
         
-        int first = 1;
-        for (AstList* pa = main_func->as.func_decl.params; pa; pa = pa->next) {
+        for (pa = main_func->as.func_decl.params; pa; pa = pa->next) {
             AstNode* pm = pa->node;
             if (!first) emit(ctx, ", ");
             first = 0;
@@ -1310,7 +1402,7 @@ int codegen_run(CodegenCtx* ctx, AstNode* program) {
         }
         emit(ctx, ") {\n");
         ctx->indent++;
-        for (AstList* pa = main_func->as.func_decl.params; pa; pa = pa->next) {
+        for (pa = main_func->as.func_decl.params; pa; pa = pa->next) {
             AstNode* pm = pa->node;
             emit_line(ctx, "(void)%s;", pm->as.param.name);
         }
@@ -1332,7 +1424,7 @@ int codegen_run(CodegenCtx* ctx, AstNode* program) {
     }
 
     /* Cleanup temp lists */
-    AstList* cur = others;
+    cur = others;
     while (cur) { AstList* nx = cur->next; free(cur); cur = nx; }
 
     return ctx->had_error ? -1 : 0;

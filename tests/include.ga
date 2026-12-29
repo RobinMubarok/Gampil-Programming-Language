@@ -3,7 +3,7 @@
 cite:. "iostd"
 cite:h "conio"
 
-num16 algo []:
-    print ["Hello World"]
+define (algo)? num16:
+    print "Hello World"
   ok
 

@@ -1,5 +1,5 @@
-bitOff algo[]:
-    num8 a be 100
-    num8() b be @a
-    num8()() c be @b
+define (algo)? bitOff:
+    let a? num8 be 100
+    let b? num8[] be @a
+    let c? num8[][] be @b
     ok

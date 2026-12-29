@@ -1,5 +1,5 @@
-bitOff algo[]:
-    num16 a be 10
-    num16 a be 20
-    printf ["%d\n", a]
+define (algo)? bitOff:
+    let a? num16 be 10
+    let a? num16 be 20
+    printf "%d\n" a
 ok

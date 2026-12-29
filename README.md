@@ -27,21 +27,27 @@ The language design is strongly inspired by both Python and Assembly. Future dev
 ## Hello World
 
 ```gampil
-printf ["Hello World"]
+printf "Hello World"
 ```
 
 ## Variables
 
-Variables are declared using the `be` keyword.
+Variables are declared using `?` and initialized using `let ... be`.
 
 ```gampil
-<data type> <variable name> be <value>
+<variable name>? <data type>
+let <variable name>? <data type> be <value>
 ```
+
+You can also replace `be` with `equal` for constants (`const`), or use `be equalTo` for global scope variables.
 
 Example:
 
 ```gampil
-num16 x be 5
+x? num16
+let x be 5
+let y? num16 be 10
+let PI? rat64 equal 3.14159
 ```
 
 Gampil provides four built-in data categories:
@@ -75,7 +81,7 @@ let varString be "20"
 In addition, variables can represent processor registers, similar to Assembly language:
 
 ```gampil
-eax varReg be 20
+let varReg? eax be 20
 ```
 
 ## New Lines
@@ -83,14 +89,14 @@ eax varReg be 20
 Like Python, Gampil does not require semicolons (`;`) to terminate statements. However, semicolons may still be used to place multiple statements on the same line.
 
 ```gampil
-num16 var be 5
-printf ["%d", var]
+let var? num16 be 5
+printf "%d" var
 ```
 
 The following is also valid:
 
 ```gampil
-num16 var2 be 7; printf ["%d", var2]
+let var2? num16 be 7; printf "%d" var2
 ```
 
 ## Comments
@@ -114,7 +120,7 @@ this is a multi-line comment
 Every code block—whether a function, conditional statement, or loop—begins with a colon (`:`) and ends with the `ok` keyword.
 
 ```gampil
-<return type> <function name> [<formal parameters>] :
+define (<function name> (<param1>? <type1>) (<param2>? <type2>))? <return type>:
     <statements>
 ok
 ```
@@ -122,15 +128,15 @@ ok
 Example:
 
 ```gampil
-num16 add[int a, int b]:
+define (add (a? num16) (b? num16))? num16:
     return a + b
 ok
 ```
 
-Functions are invoked using square brackets `[]`.
+Functions are invoked using space-separated I-expression style, with parentheses `()` for nested calls.
 
 ```gampil
-printf ["%d", add[2, 3]]
+printf "%d" (add 2 3)
 ```
 
 ## Conditional Statements
@@ -158,16 +164,16 @@ ok
 Example:
 
 ```gampil
-num16 x be 5
+let x? num16 be 5
 
 if x >= 5:
-    printf ["Greater than or equal to 5"]
+    printf "Greater than or equal to 5"
 but
 x = 5:
-    printf ["Equal to 5"]
+    printf "Equal to 5"
 but
 else and x <= 5:
-    printf ["Less than or equal to 5"]
+    printf "Less than or equal to 5"
 but
 ok
 ```
@@ -181,16 +187,16 @@ In this example:
 
 ## Arrays
 
-Arrays are declared using curly braces `{}` and may have an explicitly defined size.
+Arrays are declared using curly braces `{}` and may have an explicitly defined size using `[]`.
 
 ```gampil
-num16(3) varArray be {1, 2, 3}
+let varArray? num16[3] be {1, 2, 3}
 ```
 
-To access an element, use parentheses `()`.
+To access an element, use square brackets `[]`.
 
 ```gampil
-printf ["%d", varArray(0)]
+printf "%d" varArray[0]
 ```
 
 ## Loops
@@ -216,10 +222,10 @@ ok
 Example:
 
 ```gampil
-num16(5) arrayNum be {1, 3, 5, 7, 9}
+let arrayNum? num16[5] be {1, 3, 5, 7, 9}
 
-redo arrayNum as int i:
-    printf ["%d", i]
+redo arrayNum as i? num16:
+    printf "%d" i
 ok
 ```
 
@@ -236,7 +242,7 @@ Gampil source files use the `.ga` extension.
 An example can be found in:
 
 ```text
-src/example.ga
+examples/example.ga
 ```
 
 # Gampil Programming Language
@@ -253,21 +259,24 @@ src/example.ga
 ### Hello World
 
 ```
-  printf ["Hello World"]
+  printf "Hello World"
 ```
 
 ### Variabel
 
-Variabel dideklarasikan dengan menggunakan kata kunci 'be'.
+Variabel dideklarasikan dengan `?` dan diinisialisasi menggunakan kata kunci `let ... be` (atau `equal` untuk konstanta dan `be equalTo` untuk global scope).
 
 ```
-  <tipe data> <nama variabel> be <nilai variabel>
+  <nama variabel>? <tipe data>
+  let <nama variabel>? <tipe data> be <nilai variabel>
 ```
 
 Contoh:
 
 ```
-  num16 x be 5
+  x? num16
+  let x be 5
+  let y? num16 be 10
 ```
 
 Tipe data bawaan di bahasa Gampil ada empat jenis:
@@ -286,7 +295,7 @@ Namun, Gampil juga mendukung tipe pada Python, gunakan kata kunci 'let'.
 Selain itu, juga mendukung variabel untuk mewakili register seperti pada Assembly.
 
 ```
-    eax varReg be 20
+    let varReg? eax be 20
 ```
 
 ### Baris baru
@@ -294,14 +303,14 @@ Selain itu, juga mendukung variabel untuk mewakili register seperti pada Assembl
 Sama seperti Python, tidak perlu titik dua (';') sebagai pengganti baris. Meski begitu, masih bisa digunakan apabila memang mau sebaris.
 
 ```
-  num16 var be 5
-  printf ["%d", var]
+  let var? num16 be 5
+  printf "%d" var
 ```
 
 Ini juga valid,
 
 ```
-    num16 var2 be 7; printf ["%d", var2]
+    let var2? num16 be 7; printf "%d" var2
 ```
 
 ### Komentar
@@ -325,7 +334,7 @@ Komentar multi-baris.
 Tiap blok kode baik pada fungsi, percabangan, atau perulangan diawali titik dua (':') dan diakhiri dengan kata kunci 'ok'.
 
 ```
-  <tipe keluaran> <nama fungsi> [<parameter formal>] :
+  define (<nama fungsi> (<parameter1>? <tipe1>) (<parameter2>? <tipe2>))? <tipe keluaran>:
       <baris kode>
     ok
 ```
@@ -333,15 +342,15 @@ Tiap blok kode baik pada fungsi, percabangan, atau perulangan diawali titik dua 
 Contoh:
 
 ```
-  num16 add[int a, int b]:
+  define (add (a? num16) (b? num16))? num16:
     return a + b
   ok
 ```
 
-Untuk memanggil, gunakan kurung siku ```[]```.
+Untuk memanggil, gunakan gaya I-expression dipisahkan spasi (dan kurung biasa `()` untuk pemanggilan bersarang).
 
 ```
-  printf ["%d", add[2, 3]]
+  printf "%d" (add 2 3)
 ```
 
 ### Percabangan
@@ -367,32 +376,32 @@ Percabangan menggunakan kata kunci 'if', 'but', dan 'else'. Tiap kondisi disebut
 Contoh:
 
 ```
-  num16 x be 5
+  let x? num16 be 5
 
   if x >= 5:
-      printf ["Lebih dari 5"] \ x lebih dari sama dengan 5, output "Lebih dari 5".
+      printf "Lebih dari 5" \ x lebih dari sama dengan 5, output "Lebih dari 5".
     but
   x = 5:
-      printf ["Sama dengan 5"] \ namun x juga sama dengan 5, oleh karena itu secara bersamaan juga outputnya "Sama dengan 5".
+      printf "Sama dengan 5" \ namun x juga sama dengan 5, oleh karena itu secara bersamaan juga outputnya "Sama dengan 5".
     but
   else and x <= 5:
-      printf ["Kurang dari 5"] \ meskipun disini x juga kurang dari sama dengan 5, namun adanya 'else' membuatnya tidak dijalankan.
+      printf "Kurang dari 5" \ meskipun disini x juga kurang dari sama dengan 5, namun adanya 'else' membuatnya tidak dijalankan.
     but
   ok
 ```
 
 ### Array
 
-Array menggunakan kurawal ```{}``` dan dapat ditentukan ukurannya.
+Array menggunakan kurawal ```{}``` dan dapat ditentukan ukurannya dengan `[]`.
 
 ```
-  num16(3) varArray be {1, 2, 3} \ berukuran 3
+  let varArray? num16[3] be {1, 2, 3} \ berukuran 3
 ```
 
-Untuk memperoleh nilai, dapat menggunakan gunakan kurung biasa ```()```.
+Untuk memperoleh nilai, dapat menggunakan kurung siku ```[]```.
 
 ```
-  printf ["%d", varArray(0)]
+  printf "%d" varArray[0]
 ```
 
 ### Loop
@@ -416,9 +425,9 @@ Untuk looping tak berujung:
 Contoh:
 
 ```
-  num16(5) arrayNum be {1, 3, 5, 7, 9}
-  redo arrayNum as int i:
-    printf ["%d", i]
+  let arrayNum? num16[5] be {1, 3, 5, 7, 9}
+  redo arrayNum as i? num16:
+    printf "%d" i
   ok
 
   \ output 13579
@@ -426,6 +435,6 @@ Contoh:
 
 ### Ekstensi
 
-Gampil menggunakan ekstensi ```.ga```. Bisa dilihat di file ```src/example.ga```.
+Gampil menggunakan ekstensi ```.ga```. Bisa dilihat di file ```examples/example.ga```.
 
 

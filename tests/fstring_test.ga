@@ -1,10 +1,10 @@
 `GAMPIL - Test native f-strings and Python casting`
 
-bitOff algo[asc8()() args]:
-    num32 b be 42
-    asc8() greeting be f"hello {b}\n"
-    printf ["%s", greeting]
+define (algo (args? asc8[][]))? bitOff:
+    let b? num32 be 42
+    let greeting? asc8[] be f"hello {b}\n"
+    printf "%s" greeting
 
-    num32 x be 100
-    printf [f"x is {x}\n"]
+    let x? num32 be 100
+    printf f"x is {x}\n"
 ok

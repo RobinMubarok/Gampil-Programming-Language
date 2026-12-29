@@ -1,4 +1,4 @@
-bitOff algo[]:
-    num16(3) arr be {10, 20, 30}
-    printf ["%d\n", arr(5)]
+define (algo)? bitOff:
+    let arr? num16[3] be {10, 20, 30}
+    printf "%d\n" arr[5]
 ok

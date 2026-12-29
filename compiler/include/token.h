@@ -32,7 +32,10 @@ typedef enum {
     TOK_WHILE,          /* while                               */
     TOK_RETURN,         /* return                              */
     TOK_STOP,           /* stop                                */
-    TOK_LET,            /* let  — Python dynamic type          */
+    TOK_LET,            /* let  — Python dynamic type / init   */
+    TOK_DEFINE,         /* define                              */
+    TOK_EQUAL,          /* equal (const)                       */
+    TOK_EQUALTO,        /* equalTo (global scope)              */
     TOK_MALLOC,         /* malloc                              */
 
     /* ── Type keywords ───────────────────────────────────── */
@@ -103,6 +106,7 @@ typedef enum {
     TOK_SEMICOLON,      /* ;   (same as newline)               */
     TOK_DOT,            /* .   (field access)                  */
     TOK_AT,             /* @   (address-of / pointer)          */
+    TOK_QUESTION,       /* ?   (type annotation separator)     */
 
     /* ── Structural ──────────────────────────────────────── */
     TOK_NEWLINE,        /* \n   (statement separator)          */

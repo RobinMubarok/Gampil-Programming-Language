@@ -1,4 +1,4 @@
-bitOff algo[asc8()() args]:
-    num32 b be 42
-    printf ["b is %d\n", b]
+define (algo (args? asc8[][]))? bitOff:
+    let b? num32 be 42
+    printf "b is %d\n" b
 ok

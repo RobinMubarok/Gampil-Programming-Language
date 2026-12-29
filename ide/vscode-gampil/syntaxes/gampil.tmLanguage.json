@@ -102,7 +102,7 @@
     "keywords": {
       "patterns": [
         {
-          "match": "\\b(let|be|if|but|butif|else|redo|while|as|quite|return|stop|field|algo|ok)\\b",
+          "match": "\\b(define|let|be|equal|equalTo|if|but|butif|else|and|or|not|redo|while|as|quite|return|stop|field|algo|ok)\\b",
           "name": "keyword.control.gampil"
         },
         {
@@ -118,7 +118,7 @@
     "types": {
       "patterns": [
         {
-          "match": "\\b(z)?(num8|num16|num32|num64|rat32|rat64|rat128|asc8|asc16|asc32|bitOff|bitOn|cmp64|cmp128|logic|any|struct)\\b",
+          "match": "\\b(z)?(num8|num16|num32|num64|rat32|rat64|rat128|asc8|asc16|asc32|asc64|bitOff|bitOn|cmp64|cmp128|logic|any|field|struct)\\b",
           "name": "entity.name.type.gampil"
         }
       ]
@@ -126,7 +126,11 @@
     "functions": {
       "patterns": [
         {
-          "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\[)",
+          "match": "(?<=define\\s*\\()([a-zA-Z_][a-zA-Z0-9_]*)",
+          "name": "entity.name.function.gampil"
+        },
+        {
+          "match": "(?<=\\()([a-zA-Z_][a-zA-Z0-9_]*)(?=\\s+[^)?])",
           "name": "entity.name.function.gampil"
         }
       ]

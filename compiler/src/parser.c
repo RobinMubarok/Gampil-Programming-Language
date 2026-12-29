@@ -14,6 +14,10 @@ static void parser_error(Parser* p, const char* msg) {
     if (!p->had_error) {
         int err_line = p->current.line;
         int err_col = p->current.col;
+        const char* src;
+        int curr_line = 1;
+        const char* line_start;
+        int i;
 
         snprintf(p->error_msg, sizeof(p->error_msg),
                  "Error: %s (got '%s')",
@@ -27,15 +31,14 @@ static void parser_error(Parser* p, const char* msg) {
         fprintf(stderr, "%3d| ", err_line);
         
         /* Find start of the line */
-        const char* src = p->lexer->source;
-        int curr_line = 1;
+        src = p->lexer->source;
         while (curr_line < err_line && *src) {
             if (*src == '\n') curr_line++;
             src++;
         }
         
         /* Print the line */
-        const char* line_start = src;
+        line_start = src;
         while (*src && *src != '\n') {
             fputc(*src, stderr);
             src++;
@@ -44,7 +47,7 @@ static void parser_error(Parser* p, const char* msg) {
         
         /* Print the caret */
         fprintf(stderr, "   | ");
-        for (int i = 1; i < err_col; i++) {
+        for (i = 1; i < err_col; i++) {
             /* Handle tabs */
             if (line_start[i-1] == '\t') fputc('\t', stderr);
             else fputc(' ', stderr);
@@ -92,11 +95,52 @@ static int is_type_tok(TokenType t) {
     }
 }
 
+static int can_start_arg(TokenType t) {
+    if (is_type_tok(t) && t != TOK_LET) return 1;
+    switch (t) {
+        case TOK_INT_LIT: case TOK_FLOAT_LIT: case TOK_COMPLEX_LIT:
+        case TOK_STR_DOUBLE: case TOK_STR_SINGLE:
+        case TOK_TRUE: case TOK_FALSE: case TOK_NIL:
+        case TOK_IDENT: case TOK_PRINTF: case TOK_PRINTN: case TOK_PRINT:
+        case TOK_MALLOC: case TOK_LPAREN: case TOK_LBRACE: case TOK_AT:
+        case TOK_NOT: case TOK_BANG: case TOK_TILDE:
+            return 1;
+        default: return 0;
+    }
+}
+
+static int is_python_cast_name(const char* name);
+
+static AstNode* maybe_convert_cast_call(AstNode* call_node) {
+    if (call_node->kind == AST_CALL_EXPR && call_node->as.call.callee->kind == AST_IDENT) {
+        char* cname = call_node->as.call.callee->as.ident.name;
+        AstList* args = call_node->as.call.args;
+        if (is_python_cast_name(cname)) {
+            call_node->kind = AST_PYCAST_EXPR;
+            call_node->as.py_cast.py_type = strdup(cname);
+            call_node->as.py_cast.expr = args ? args->node : NULL;
+            ast_free(call_node->as.call.callee);
+            if (args) free(args);
+        } else if (cname[0] == 'z') {
+            GampilType t = str_to_gtype(cname + 1);
+            if (t != GTYPE_UNKNOWN) {
+                AstNode* inner_expr = args ? args->node : NULL;
+                ast_free(call_node->as.call.callee);
+                if (args) free(args);
+                call_node->kind = AST_GACAST_EXPR;
+                call_node->as.py_cast.target_type = t;
+                call_node->as.py_cast.py_type = NULL;
+                call_node->as.py_cast.expr = inner_expr;
+            }
+        }
+    }
+    return call_node;
+}
+
 /* Forward declarations */
 static AstNode* parse_stmt(Parser* p);
 static AstNode* parse_block(Parser* p);
 static AstNode* parse_expr(Parser* p);
-static AstNode* parse_expr_stmt(Parser* p);
 static GampilType parse_type_spec(Parser* p, int* is_pointer, int* array_sizes, int* num_dims);
 
 /* ── Parser constructor ─────────────────────────────────────── */
@@ -107,7 +151,8 @@ static int is_python_cast_name(const char* name) {
         "frozenset", "bool", "complex", "bytes", "bytearray",
         "range", "type", NULL
     };
-    for (int i = 0; py_casts[i]; i++) {
+    int i;
+    for (i = 0; py_casts[i]; i++) {
         if (strcmp(name, py_casts[i]) == 0) return 1;
     }
     return 0;
@@ -189,6 +234,7 @@ static AstNode* parse_primary(Parser* p) {
         
         char* q = strchr(val, delim);
         if (q) {
+            int len;
             if (q > val) {
                 prefix = (char*)malloc(q - val + 1);
                 memcpy(prefix, val, q - val);
@@ -201,7 +247,7 @@ static AstNode* parse_primary(Parser* p) {
                 q += 1;
             }
             
-            int len = strlen(q);
+            len = strlen(q);
             if (is_triple && len >= 3) {
                 q[len-3] = '\0';
             } else if (!is_triple && len >= 1) {
@@ -251,46 +297,38 @@ static AstNode* parse_primary(Parser* p) {
 
     /* Removed Address-of: moved to parse_unary */
 
-    /* malloc[expr] */
+    /* malloc <expr> */
     if (check(p, TOK_MALLOC)) {
+        AstNode* n;
         advance(p);
-        consume(p, TOK_LBRACKET, "expected '[' after 'malloc'");
-        AstNode* n = ast_new(AST_MALLOC_CALL, ln, col);
+        n = ast_new(AST_MALLOC_CALL, ln, col);
         n->as.malloc_call.size_expr = parse_expr(p);
-        consume(p, TOK_RBRACKET, "expected ']' after malloc argument");
         return n;
     }
 
-    /* type cast / pointer cast */
-    if (is_type_tok(p->current.type)) {
+    /* type cast / pointer cast: type[] <expr> */
+    if (is_type_tok(p->current.type) && p->current.type != TOK_LET) {
         int is_ptr = 0; int arr_szs[4]; int n_dims = 0;
         GampilType gt = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
-        if (check(p, TOK_LBRACKET)) {
-            advance(p);
-            AstNode* n = ast_new(AST_CAST_EXPR, ln, col);
-            n->as.cast_expr.target_type = gt;
-            n->as.cast_expr.is_pointer = is_ptr;
-            n->as.cast_expr.expr = parse_expr(p);
-            consume(p, TOK_RBRACKET, "expected ']' after cast expression");
-            return n;
-        } else {
-            parser_error(p, "expected '[' for type cast");
-            return NULL;
-        }
+        AstNode* n = ast_new(AST_CAST_EXPR, ln, col);
+        n->as.cast_expr.target_type = gt;
+        n->as.cast_expr.is_pointer = is_ptr;
+        n->as.cast_expr.expr = parse_expr(p);
+        return n;
     }
 
     /* Table literal: { ... } */
     if (check(p, TOK_LBRACE)) {
+        AstNode* n;
+        AstList* elems = NULL;
         advance(p);
         p->in_table_lit++;
-        AstNode* n = ast_new(AST_TABLE_LIT, ln, col);
-        AstList* elems = NULL;
+        n = ast_new(AST_TABLE_LIT, ln, col);
         while (!check(p, TOK_RBRACE) && !check(p, TOK_EOF)) {
             skip_newlines(p);
             if (check(p, TOK_RBRACE)) break;
-            /* Could be a var_decl element (hash field: num16 id be 2) */
-            if (is_type_tok(p->current.type)) {
-                /* parse as sub-decl */
+            /* Could be a var_decl element (let id? num16 be 2 or id? num16) */
+            if (check(p, TOK_LET) || (check(p, TOK_IDENT) && check2(p, TOK_QUESTION))) {
                 AstNode* elem = parse_stmt(p);
                 if (elem) elems = astlist_append(elems, elem);
             } else {
@@ -305,11 +343,32 @@ static AstNode* parse_primary(Parser* p) {
         return n;
     }
 
-    /* Parenthesized expression */
+    /* Parenthesized expression, cast, malloc, keyword arg, or function call */
     if (check(p, TOK_LPAREN)) {
+        int saved_in_call;
+        AstNode* inner;
         advance(p);
-        AstNode* inner = parse_expr(p);
+        saved_in_call = p->in_call_args;
+        p->in_call_args = 0;
+        /* Keyword arg: (name be value) */
+        if (check(p, TOK_IDENT) && check2(p, TOK_BE)) {
+            char* kname = strdup(p->current.value);
+            AstNode* karg;
+            AstNode* target_id;
+            advance(p); advance(p);
+            karg = ast_new(AST_ASSIGN_STMT, ln, col);
+            target_id = ast_new(AST_IDENT, ln, col);
+            target_id->as.ident.name = kname;
+            karg->as.assign.target_expr = target_id;
+            karg->as.assign.op = TOK_BE;
+            karg->as.assign.value = parse_expr(p);
+            consume(p, TOK_RPAREN, "expected ')'");
+            p->in_call_args = saved_in_call;
+            return karg;
+        }
+        inner = parse_expr(p);
         consume(p, TOK_RPAREN, "expected ')'");
+        p->in_call_args = saved_in_call;
         return inner;
     }
 
@@ -320,92 +379,67 @@ static AstNode* parse_primary(Parser* p) {
         return n;
     }
 
-    /* Identifiers: may be followed by '[' (call) or '(' (index) or '.' (field) */
+    /* Identifiers: may be followed by '.' (field), '[' (index), or space-separated args (call) */
     if (check(p, TOK_IDENT) || check(p, TOK_PRINTF) || check(p, TOK_PRINTN)
         || check(p, TOK_PRINT)) {
         
         AstKind base_call_kind = AST_CALL_EXPR;
+        char* name;
+        AstNode* n;
         if (check(p, TOK_PRINTF)) base_call_kind = AST_PRINTF_CALL;
         else if (check(p, TOK_PRINTN)) base_call_kind = AST_PRINTN_CALL;
         else if (check(p, TOK_PRINT))  base_call_kind = AST_PRINT_CALL;
 
-        char* name = p->current.value ? strdup(p->current.value)
-                                      : strdup(token_type_str(p->current.type));
+        name = p->current.value ? strdup(p->current.value)
+                                : strdup(token_type_str(p->current.type));
         advance(p);
         
-        AstNode* n = ast_new(AST_IDENT, ln, col);
+        n = ast_new(AST_IDENT, ln, col);
         n->as.ident.name = name;
         
-        /* Unified trailing accessors loop: chained .field or (index) or [call] */
-        while (check(p, TOK_DOT) || check(p, TOK_LPAREN) || check(p, TOK_LBRACKET)) {
+        /* Trailing accessors loop: chained .field or [index] */
+        while (check(p, TOK_DOT) || check(p, TOK_LBRACKET)) {
             if (check(p, TOK_DOT)) {
+                AstNode* fa;
                 advance(p);
-                AstNode* fa = ast_new(AST_FIELD_EXPR, p->current.line, p->current.col);
+                fa = ast_new(AST_FIELD_EXPR, p->current.line, p->current.col);
                 fa->as.field_access.object = n;
                 if (!check(p, TOK_IDENT)) { parser_error(p, "expected field name"); return n; }
                 fa->as.field_access.field  = strdup(p->current.value);
                 advance(p);
                 n = fa;
-            } else if (check(p, TOK_LPAREN)) {
-                advance(p); /* ( */
-                AstNode* idx = ast_new(AST_INDEX_EXPR, p->current.line, p->current.col);
+            } else if (check(p, TOK_LBRACKET)) {
+                AstNode* idx;
+                advance(p); /* [ */
+                idx = ast_new(AST_INDEX_EXPR, p->current.line, p->current.col);
                 idx->as.index.array = n;
                 idx->as.index.index = parse_expr(p);
-                consume(p, TOK_RPAREN, "expected ')'");
-                n = idx;
-            } else if (check(p, TOK_LBRACKET)) {
-                advance(p); /* [ */
-                AstKind call_kind = AST_CALL_EXPR;
-                if (n->kind == AST_IDENT && base_call_kind != AST_CALL_EXPR) {
-                    call_kind = base_call_kind;
-                }
-                AstNode* call_node = ast_new(call_kind, p->current.line, p->current.col);
-                call_node->as.call.callee = n;
-                
-                AstList* args = NULL;
-                while (!check(p, TOK_RBRACKET) && !check(p, TOK_EOF)) {
-                    if (check(p, TOK_COMMA)) { advance(p); continue; }
-                    /* Keyword arg: name be value */
-                    if (check(p, TOK_IDENT) && check2(p, TOK_BE)) {
-                        char* kname = strdup(p->current.value);
-                        advance(p); advance(p);
-                        AstNode* karg = ast_new(AST_ASSIGN_STMT, p->current.line, p->current.col);
-                        AstNode* target_id = ast_new(AST_IDENT, p->current.line, p->current.col);
-                        target_id->as.ident.name = kname;
-                        karg->as.assign.target_expr = target_id;
-                        karg->as.assign.op     = TOK_BE;
-                        karg->as.assign.value  = parse_expr(p);
-                        args = astlist_append(args, karg);
-                    } else {
-                        args = astlist_append(args, parse_expr(p));
-                    }
-                    if (check(p, TOK_COMMA)) advance(p);
-                }
                 consume(p, TOK_RBRACKET, "expected ']'");
-                call_node->as.call.args = args;
-                
-                if (call_node->kind == AST_CALL_EXPR && call_node->as.call.callee->kind == AST_IDENT) {
-                    char* cname = call_node->as.call.callee->as.ident.name;
-                    if (is_python_cast_name(cname)) {
-                        call_node->kind = AST_PYCAST_EXPR;
-                        call_node->as.py_cast.py_type = strdup(cname);
-                        call_node->as.py_cast.expr = args ? args->node : NULL;
-                        ast_free(call_node->as.call.callee);
-                        if (args) { /* Only free the list shell, nodes are preserved or leaked slightly */ free(args); }
-                    } else if (cname[0] == 'z') {
-                        GampilType t = str_to_gtype(cname + 1);
-                        if (t != GTYPE_UNKNOWN) {
-                            call_node->kind = AST_GACAST_EXPR;
-                            call_node->as.py_cast.target_type = t;
-                            call_node->as.py_cast.expr = args ? args->node : NULL;
-                            ast_free(call_node->as.call.callee);
-                            if (args) { free(args); }
-                        }
-                    }
-                }
-                n = call_node;
+                n = idx;
             }
         }
+
+        /* Space-separated / I-expression function call */
+        if (!p->in_call_args && can_start_arg(p->current.type)) {
+            AstKind call_kind = AST_CALL_EXPR;
+            AstNode* call_node;
+            AstList* args = NULL;
+            int saved_in_call;
+            if (n->kind == AST_IDENT && base_call_kind != AST_CALL_EXPR) {
+                call_kind = base_call_kind;
+            }
+            call_node = ast_new(call_kind, ln, col);
+            call_node->as.call.callee = n;
+            saved_in_call = p->in_call_args;
+            p->in_call_args = 1;
+            while (can_start_arg(p->current.type)) {
+                args = astlist_append(args, parse_expr(p));
+            }
+            p->in_call_args = saved_in_call;
+            call_node->as.call.args = args;
+            return maybe_convert_cast_call(call_node);
+        }
+
         return n;
     }
 
@@ -419,15 +453,17 @@ static AstNode* parse_unary(Parser* p) {
     int ln = p->current.line, col = p->current.col;
     TokenType t = p->current.type;
     if (get_unary_prec(t) >= 0) {
+        AstNode* n;
         advance(p);
-        AstNode* n = ast_new(AST_UNARY_EXPR, ln, col);
+        n = ast_new(AST_UNARY_EXPR, ln, col);
         n->as.unary.op      = t;
         n->as.unary.operand = parse_unary(p);
         return n;
     }
     if (t == TOK_AT) {
+        AstNode* n;
         advance(p);
-        AstNode* n = ast_new(AST_ADDR_OF, ln, col);
+        n = ast_new(AST_ADDR_OF, ln, col);
         n->as.addr_of.target = parse_unary(p);
         return n;
     }
@@ -439,14 +475,18 @@ static AstNode* parse_binary(Parser* p, int min_prec) {
     AstNode* left = parse_unary(p);
     while (1) {
         int prec = get_binary_prec(p->current.type);
+        int ln, col, next_prec;
+        TokenType op;
+        AstNode* right;
+        AstNode* n;
         if (prec < min_prec) break;
-        int ln = p->current.line, col = p->current.col;
-        TokenType op = p->current.type;
+        ln = p->current.line; col = p->current.col;
+        op = p->current.type;
         advance(p);
         /* right-assoc for ^ */
-        int next_prec = (op == TOK_CARET) ? prec : prec + 1;
-        AstNode* right = parse_binary(p, next_prec);
-        AstNode* n     = ast_new(AST_BINARY_EXPR, ln, col);
+        next_prec = (op == TOK_CARET) ? prec : prec + 1;
+        right = parse_binary(p, next_prec);
+        n     = ast_new(AST_BINARY_EXPR, ln, col);
         n->as.binary.op    = op;
         n->as.binary.left  = left;
         n->as.binary.right = right;
@@ -461,17 +501,18 @@ static AstNode* parse_expr(Parser* p) { return parse_binary(p, 0); }
  *  Statement parsing
  * ══════════════════════════════════════════════════════════════ */
 
-/* Parse type + optional (size or empty) → returns pointer/array info */
+/* Parse type + optional [size or empty] → returns pointer/array info */
 static GampilType parse_type_spec(Parser* p, int* is_pointer, int* array_sizes, int* num_dims) {
+    GampilType gt;
     *is_pointer = 0;
     *num_dims = 0;
-    GampilType gt = tok_to_gtype(p->current.type);
+    gt = tok_to_gtype(p->current.type);
     advance(p);
-    /* Optional (N) for array or () for pointer. Can be multiple e.g. ()() */
-    while (check(p, TOK_LPAREN)) {
+    /* Optional [N] for array or [] for pointer. Can be multiple e.g. [][] */
+    while (check(p, TOK_LBRACKET)) {
         advance(p);
-        if (check(p, TOK_RPAREN)) {
-            (*is_pointer)++; /* empty () = pointer */
+        if (check(p, TOK_RBRACKET)) {
+            (*is_pointer)++; /* empty [] = pointer */
             advance(p);
         } else {
             /* size expression */
@@ -482,38 +523,96 @@ static GampilType parse_type_spec(Parser* p, int* is_pointer, int* array_sizes, 
                 }
                 advance(p);
             }
-            consume(p, TOK_RPAREN, "expected ')'");
+            consume(p, TOK_RBRACKET, "expected ']'");
         }
     }
     return gt;
 }
 
-/* Variable declaration tail: [be <expr>] */
-static AstNode* parse_var_decl_tail(Parser* p, GampilType gt, int is_ptr, int* arr_szs, int n_dims, char* name, int ln, int col) {
-    AstNode* n = ast_new(AST_VAR_DECL, ln, col);
-    n->as.var_decl.type       = gt;
-    n->as.var_decl.name       = name;
-    n->as.var_decl.is_pointer = is_ptr;
-    n->as.var_decl.num_dims   = n_dims;
-    for (int i=0; i<n_dims; i++) n->as.var_decl.array_sizes[i] = arr_szs[i];
+/* Parse a single typed var_decl: <name>? <type> */
+static AstNode* parse_typed_var_decl(Parser* p, int is_const, int is_global) {
+    int ln = p->current.line, col = p->current.col;
+    char* name;
+    AstNode* n;
+    int is_ptr = 0; int arr_szs[4]; int n_dims = 0;
+    GampilType gt;
+    int i;
 
-    /* Optional 'be' initializer */
-    if (check(p, TOK_BE)) {
-        advance(p);
-        n->as.var_decl.initializer = parse_expr(p);
+    if (!check(p, TOK_IDENT)) {
+        parser_error(p, "expected variable name");
+        return NULL;
     }
+    name = strdup(p->current.value);
+    advance(p);
+    consume(p, TOK_QUESTION, "expected '?' after variable name");
+
+    n = ast_new(AST_VAR_DECL, ln, col);
+    n->as.var_decl.name = name;
+    n->as.var_decl.is_const = is_const;
+    n->as.var_decl.is_global = is_global;
+
+    /* Special check for (field {types}) */
+    if (check(p, TOK_LPAREN) && check2(p, TOK_FIELD)) {
+        AstList* fparams = NULL;
+        advance(p); advance(p); /* consume '(' and 'field' */
+        if (check(p, TOK_LBRACE)) {
+            advance(p);
+            while (!check(p, TOK_RBRACE) && !check(p, TOK_EOF)) {
+                if (is_type_tok(p->current.type)) {
+                    int p_is_ptr = 0; int p_arr_szs[4]; int p_n_dims = 0;
+                    GampilType pt = parse_type_spec(p, &p_is_ptr, p_arr_szs, &p_n_dims);
+                    AstNode* fn = ast_new(AST_VAR_DECL, p->current.line, p->current.col);
+                    fn->as.var_decl.type = pt;
+                    fn->as.var_decl.is_pointer = p_is_ptr;
+                    fn->as.var_decl.num_dims = p_n_dims;
+                    for (i = 0; i < p_n_dims; i++) fn->as.var_decl.array_sizes[i] = p_arr_szs[i];
+                    fn->as.var_decl.name = strdup("");
+                    fparams = astlist_append(fparams, fn);
+                } else if (check(p, TOK_IDENT)) {
+                    advance(p);
+                }
+                if (check(p, TOK_COMMA)) advance(p);
+            }
+            consume(p, TOK_RBRACE, "expected '}'");
+        }
+        consume(p, TOK_RPAREN, "expected ')'");
+        n->as.var_decl.type = GTYPE_FIELD;
+        n->as.var_decl.field_params = fparams;
+        return n;
+    }
+
+    if (!is_type_tok(p->current.type)) {
+        parser_error(p, "expected type after '?'");
+        return n;
+    }
+    if (check(p, TOK_REG)) {
+        n->as.var_decl.reg_name = p->current.value ? strdup(p->current.value) : NULL;
+    }
+    gt = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
+    n->as.var_decl.type = gt;
+    n->as.var_decl.is_pointer = is_ptr;
+    n->as.var_decl.num_dims = n_dims;
+    for (i = 0; i < n_dims; i++) n->as.var_decl.array_sizes[i] = arr_szs[i];
     return n;
 }
 
-/* Function parameter: <type>[(<size>|())] <name> [be <default>] */
+/* Function parameter: ( [let] <name>? <type> [be <default>] ) */
 static AstNode* parse_param(Parser* p) {
     int ln = p->current.line, col = p->current.col;
+    char* name;
     int is_ptr = 0; int arr_szs[4]; int n_dims = 0;
-    GampilType gt = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
+    GampilType gt;
+    AstNode* n;
+
+    consume(p, TOK_LPAREN, "expected '(' around parameter");
+    if (check(p, TOK_LET)) advance(p);
     if (!check(p, TOK_IDENT)) { parser_error(p, "expected parameter name"); return NULL; }
-    char* name = strdup(p->current.value);
+    name = strdup(p->current.value);
     advance(p);
-    AstNode* n = ast_new(AST_PARAM, ln, col);
+    consume(p, TOK_QUESTION, "expected '?' after parameter name");
+    if (!is_type_tok(p->current.type)) { parser_error(p, "expected parameter type"); free(name); return NULL; }
+    gt = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
+    n = ast_new(AST_PARAM, ln, col);
     n->as.param.type       = gt;
     n->as.param.name       = name;
     n->as.param.is_pointer = is_ptr;
@@ -521,6 +620,7 @@ static AstNode* parse_param(Parser* p) {
         advance(p);
         n->as.param.default_val = parse_expr(p);
     }
+    consume(p, TOK_RPAREN, "expected ')' after parameter");
     return n;
 }
 
@@ -531,10 +631,11 @@ static AstNode* parse_block(Parser* p) {
     AstList* stmts = NULL;
     while (!check(p, TOK_OK) && !check(p, TOK_EOF) &&
            !check(p, TOK_BUT) && !check(p, TOK_ELSE)) {
+        AstNode* s;
         skip_newlines(p);
         if (check(p, TOK_OK) || check(p, TOK_EOF) ||
             check(p, TOK_BUT) || check(p, TOK_ELSE)) break;
-        AstNode* s = parse_stmt(p);
+        s = parse_stmt(p);
         if (s) {
             if (s->kind == AST_BLOCK) {
                 AstList* item = s->as.block.stmts;
@@ -557,13 +658,16 @@ static AstNode* parse_block(Parser* p) {
 /* If-statement with guard clauses */
 static AstNode* parse_if_stmt(Parser* p) {
     int ln = p->current.line, col = p->current.col;
-    consume(p, TOK_IF, "expected 'if'");
-    AstNode* n = ast_new(AST_IF_STMT, ln, col);
+    AstNode* n;
     GuardClause* guards = NULL;
     GuardClause* last   = NULL;
+    GuardClause* g;
+
+    consume(p, TOK_IF, "expected 'if'");
+    n = ast_new(AST_IF_STMT, ln, col);
 
     /* First guard: condition */
-    GuardClause* g = (GuardClause*)calloc(1, sizeof(GuardClause));
+    g = (GuardClause*)calloc(1, sizeof(GuardClause));
     g->is_else_and = 0;
     g->cond        = parse_expr(p);
     consume(p, TOK_COLON, "expected ':' after if condition");
@@ -598,8 +702,12 @@ static AstNode* parse_if_stmt(Parser* p) {
 /* Redo loop: 3 forms */
 static AstNode* parse_redo_loop(Parser* p) {
     int ln = p->current.line, col = p->current.col;
+    AstNode* n;
+    AstList* arrays = NULL;
+    AstList* iters = NULL;
+
     consume(p, TOK_REDO, "expected 'redo'");
-    AstNode* n = ast_new(AST_REDO_LOOP, ln, col);
+    n = ast_new(AST_REDO_LOOP, ln, col);
 
     /* redo: ... ok  → infinite / while-sugar */
     if (check(p, TOK_COLON)) {
@@ -617,7 +725,6 @@ static AstNode* parse_redo_loop(Parser* p) {
     }
 
     /* redo <arrays> [quite] as <iters>: body ok */
-    AstList* arrays = NULL;
     arrays = astlist_append(arrays, parse_expr(p));
     while (check(p, TOK_COMMA)) {
         advance(p);
@@ -631,33 +738,38 @@ static AstNode* parse_redo_loop(Parser* p) {
     }
     consume(p, TOK_AS, "expected 'as'");
 
-    /* Parse iterator list */
-    AstList* iters = NULL;
+    /* Parse iterator list: [let] <name>[? <type>] */
     while (1) {
         int is_ptr = 0; int arr_szs[4]; int n_dims = 0;
         GampilType gt = GTYPE_DYNAMIC;
         char* name = NULL;
         int iter_ln = p->current.line, iter_col = p->current.col;
+        AstNode* iter_node;
+        int i;
 
-        if (is_type_tok(p->current.type)) {
-            gt = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
-            if (!check(p, TOK_IDENT)) { parser_error(p, "expected iterator name"); break; }
+        if (check(p, TOK_LET)) advance(p);
+        if (check(p, TOK_IDENT)) {
             name = strdup(p->current.value);
             advance(p);
-        } else if (check(p, TOK_IDENT)) {
-            name = strdup(p->current.value);
-            advance(p);
+            if (check(p, TOK_QUESTION)) {
+                advance(p);
+                if (!is_type_tok(p->current.type)) {
+                    parser_error(p, "expected iterator type after '?'");
+                } else {
+                    gt = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
+                }
+            }
         } else {
             parser_error(p, "expected iterator declaration");
             break;
         }
 
-        AstNode* iter_node = ast_new(AST_VAR_DECL, iter_ln, iter_col);
+        iter_node = ast_new(AST_VAR_DECL, iter_ln, iter_col);
         iter_node->as.var_decl.type = gt;
         iter_node->as.var_decl.name = name;
         iter_node->as.var_decl.is_pointer = is_ptr;
         iter_node->as.var_decl.num_dims = n_dims;
-        for(int i=0; i<n_dims; i++) iter_node->as.var_decl.array_sizes[i] = arr_szs[i];
+        for (i = 0; i < n_dims; i++) iter_node->as.var_decl.array_sizes[i] = arr_szs[i];
         
         iters = astlist_append(iters, iter_node);
 
@@ -676,26 +788,46 @@ static AstNode* parse_redo_loop(Parser* p) {
     return n;
 }
 
-/* Function declaration tail: [<params>]: body ok */
-static AstNode* parse_func_decl_tail(Parser* p, GampilType ret, int is_ptr, int* arr_szs, int n_dims, char* name, int ln, int col) {
-    (void)arr_szs; (void)n_dims; /* functions don't return static arrays in Gampil currently */
-    consume(p, TOK_LBRACKET, "expected '[' in function declaration");
-
+/* Function declaration: define (<name> (<param1>) (<param2>))? <retType>: body ok */
+static AstNode* parse_func_decl(Parser* p) {
+    int ln = p->current.line, col = p->current.col;
+    char* name;
     AstList* params = NULL;
-    while (!check(p, TOK_RBRACKET) && !check(p, TOK_EOF)) {
-        if (check(p, TOK_COMMA)) { advance(p); continue; }
-        if (is_type_tok(p->current.type))
-            params = astlist_append(params, parse_param(p));
-        else
-            break;
+    int is_ptr = 0; int arr_szs[4]; int n_dims = 0;
+    GampilType ret;
+    AstNode* body;
+    AstNode* n;
+
+    consume(p, TOK_DEFINE, "expected 'define'");
+    consume(p, TOK_LPAREN, "expected '(' after 'define'");
+
+    if (!check(p, TOK_IDENT)) {
+        parser_error(p, "expected function name after '('");
+        return NULL;
     }
-    consume(p, TOK_RBRACKET, "expected ']'");
+    name = strdup(p->current.value);
+    advance(p);
+
+    while (check(p, TOK_LPAREN)) {
+        AstNode* pm = parse_param(p);
+        if (pm) params = astlist_append(params, pm);
+    }
+    consume(p, TOK_RPAREN, "expected ')' after function signature");
+    consume(p, TOK_QUESTION, "expected '?' before return type");
+
+    if (!is_type_tok(p->current.type)) {
+        parser_error(p, "expected return type after '?'");
+        free(name);
+        return NULL;
+    }
+    ret = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
+
     consume(p, TOK_COLON, "expected ':' after function signature");
     skip_newlines(p);
-    AstNode* body = parse_block(p);
+    body = parse_block(p);
     consume(p, TOK_OK, "expected 'ok' to close function");
 
-    AstNode* n = ast_new(AST_FUNC_DECL, ln, col);
+    n = ast_new(AST_FUNC_DECL, ln, col);
     n->as.func_decl.ret_type   = ret;
     n->as.func_decl.name       = name;
     n->as.func_decl.is_pointer = is_ptr;
@@ -709,128 +841,210 @@ static AstNode* parse_func_decl_tail(Parser* p, GampilType ret, int is_ptr, int*
 /* Generic statement dispatcher */
 static AstNode* parse_stmt(Parser* p) {
     int ln = p->current.line, col = p->current.col;
+    AstNode* expr;
+    TokenType ct;
+    AstNode* es;
 
     skip_newlines(p);
     if (check(p, TOK_EOF)) return NULL;
 
-    /* Function / variable declaration: starts with type keyword */
-    if (is_type_tok(p->current.type)) {
-        int ln_decl = p->current.line, col_decl = p->current.col;
+    /* Function declaration: define (<name> ...)? <retType>: ... ok */
+    if (check(p, TOK_DEFINE)) return parse_func_decl(p);
 
-        /* Special check for field({types}) */
-        if (check(p, TOK_FIELD) && check2(p, TOK_LPAREN)) {
-            advance(p); advance(p); /* consume 'field' and '(' */
-            AstList* fparams = NULL;
-            if (check(p, TOK_LBRACE)) {
-                advance(p);
-                while (!check(p, TOK_RBRACE) && !check(p, TOK_EOF)) {
-                    if (is_type_tok(p->current.type)) {
-                        int p_is_ptr = 0; int p_arr_szs[4]; int p_n_dims = 0;
-                        GampilType pt = parse_type_spec(p, &p_is_ptr, p_arr_szs, &p_n_dims);
-                        AstNode* fn = ast_new(AST_VAR_DECL, p->current.line, p->current.col);
-                        fn->as.var_decl.type = pt;
-                        fn->as.var_decl.is_pointer = p_is_ptr;
-                        fn->as.var_decl.num_dims = p_n_dims;
-                        for(int i=0; i<p_n_dims; i++) fn->as.var_decl.array_sizes[i] = p_arr_szs[i];
-                        fn->as.var_decl.name = strdup("");
-                        fparams = astlist_append(fparams, fn);
-                    } else if (check(p, TOK_IDENT)) {
-                        advance(p);
-                    }
-                    if (check(p, TOK_COMMA)) advance(p);
-                }
-                consume(p, TOK_RBRACE, "expected '}'");
-            }
-            consume(p, TOK_RPAREN, "expected ')'");
-            AstNode* n = ast_new(AST_VAR_DECL, ln_decl, col_decl);
-            n->as.var_decl.type = GTYPE_FIELD;
-            if (!check(p, TOK_IDENT)) { parser_error(p, "expected identifier after field(...)"); return n; }
-            n->as.var_decl.name = strdup(p->current.value);
-            n->as.var_decl.field_params = fparams;
-            advance(p);
-            
-            /* Optional 'be' initializer */
-            if (check(p, TOK_BE)) {
-                advance(p);
-                n->as.var_decl.initializer = parse_expr(p);
-            }
-            return n;
-        }
-
-        TokenType orig_type_tok = p->current.type;
-        char* reg_name = NULL;
-        if (orig_type_tok == TOK_REG) {
-            reg_name = strdup(p->current.value);
-        }
-
-        int is_ptr2 = 0; int arr_szs2[4]; int n_dims2 = 0;
-        GampilType gt2 = parse_type_spec(p, &is_ptr2, arr_szs2, &n_dims2);
-        
-        if (!check(p, TOK_IDENT)) { 
-            parser_error(p, "expected identifier after type"); 
-            if (reg_name) free(reg_name);
-            return NULL; 
-        }
-        char* name = p->current.value ? strdup(p->current.value) : strdup("unknown");
-        advance(p);
- 
-        /* If next token is '[' → function declaration */
-        if (check(p, TOK_LBRACKET)) {
-            if (reg_name) free(reg_name);
-            return parse_func_decl_tail(p, gt2, is_ptr2, arr_szs2, n_dims2, name, ln_decl, col_decl);
-        } else {
+    /* 'let' declaration or assignment:
+       1) let <name>? <type> [be | equal | be equalTo] <val>
+       2) let <target_expr> [op]be <val>
+       3) let <t1>, <t2> be <v1>, <v2> */
+    if (check(p, TOK_LET)) {
+        AstNode* let_expr;
+        TokenType let_ct;
+        advance(p); /* consume 'let' */
+        if (check(p, TOK_IDENT) && check2(p, TOK_QUESTION)) {
             AstList* targets = NULL;
-            AstNode* t1 = ast_new(AST_VAR_DECL, ln_decl, col_decl);
-            t1->as.var_decl.type = gt2;
-            t1->as.var_decl.name = strdup(name);
-            t1->as.var_decl.is_pointer = is_ptr2;
-            t1->as.var_decl.num_dims = n_dims2;
-            for(int i=0; i<n_dims2; i++) t1->as.var_decl.array_sizes[i] = arr_szs2[i];
-            t1->as.var_decl.reg_name = reg_name ? strdup(reg_name) : NULL;
-            targets = astlist_append(targets, t1);
-            
-            while (check(p, TOK_COMMA)) {
+            AstNode* first_decl = parse_typed_var_decl(p, 0, 0);
+            int target_count = 1;
+            int is_const = 0;
+            int is_global = 0;
+            AstList* values = NULL;
+            int val_count = 0;
+            AstList* t;
+            AstNode* m;
+
+            if (!first_decl) return NULL;
+            targets = astlist_append(targets, first_decl);
+
+            while (!p->in_table_lit && check(p, TOK_COMMA)) {
                 advance(p);
-                if (is_type_tok(p->current.type)) {
-                    int p_ptr = 0; int p_arr_szs[4]; int p_n_dims = 0;
-                    GampilType pt = parse_type_spec(p, &p_ptr, p_arr_szs, &p_n_dims);
-                    if (!check(p, TOK_IDENT)) { parser_error(p, "expected identifier"); break; }
-                    AstNode* tn = ast_new(AST_VAR_DECL, p->current.line, p->current.col);
-                    tn->as.var_decl.type = pt;
-                    tn->as.var_decl.name = strdup(p->current.value);
-                    tn->as.var_decl.is_pointer = p_ptr;
-                    tn->as.var_decl.num_dims = p_n_dims;
-                    for(int i=0; i<p_n_dims; i++) tn->as.var_decl.array_sizes[i] = p_arr_szs[i];
-                    targets = astlist_append(targets, tn);
-                    advance(p);
+                if (check(p, TOK_IDENT) && check2(p, TOK_QUESTION)) {
+                    AstNode* tn = parse_typed_var_decl(p, 0, 0);
+                    if (tn) { targets = astlist_append(targets, tn); target_count++; }
                 } else if (check(p, TOK_IDENT)) {
                     AstNode* tn = ast_new(AST_IDENT, p->current.line, p->current.col);
                     tn->as.ident.name = strdup(p->current.value);
                     targets = astlist_append(targets, tn);
+                    target_count++;
                     advance(p);
                 } else {
-                    parser_error(p, "expected type or identifier after comma");
+                    parser_error(p, "expected variable declaration or identifier after ','");
                     break;
                 }
             }
-            
-            AstList* values = NULL;
-            if (check(p, TOK_BE)) {
-                advance(p);
+
+            if (check(p, TOK_BE) || check(p, TOK_EQUAL)) {
+                if (check(p, TOK_EQUAL)) {
+                    is_const = 1;
+                    advance(p);
+                } else {
+                    advance(p); /* consume 'be' */
+                    if (check(p, TOK_EQUALTO)) {
+                        is_global = 1;
+                        advance(p);
+                    }
+                }
                 values = astlist_append(values, parse_expr(p));
+                val_count = 1;
                 while (!p->in_table_lit && check(p, TOK_COMMA)) {
                     advance(p);
                     values = astlist_append(values, parse_expr(p));
+                    val_count++;
                 }
             }
-            
-            AstNode* m = ast_new(AST_MULTI_ASSIGN, ln_decl, col_decl);
+
+            for (t = targets; t; t = t->next) {
+                if (t->node->kind == AST_VAR_DECL) {
+                    t->node->as.var_decl.is_const = is_const;
+                    t->node->as.var_decl.is_global = is_global;
+                }
+            }
+
+            if (target_count == 1 && val_count <= 1) {
+                first_decl->as.var_decl.initializer = values ? values->node : NULL;
+                if (values) free(values);
+                free(targets);
+                return first_decl;
+            }
+
+            m = ast_new(AST_MULTI_ASSIGN, ln, col);
             m->as.multi_assign.targets = targets;
             m->as.multi_assign.values = values;
-            
-            if (reg_name) free(reg_name);
             return m;
         }
+
+        /* let <expr> [op]be <expr> (assignment or dynamic let or multi-assign) */
+        let_expr = parse_expr(p);
+        if (!let_expr) return NULL;
+        let_ct = p->current.type;
+
+        if (!p->in_table_lit && let_ct == TOK_COMMA) {
+            AstList* targets = NULL;
+            AstList* values = NULL;
+            AstNode* m;
+            targets = astlist_append(targets, let_expr);
+            while (check(p, TOK_COMMA)) {
+                advance(p);
+                if (check(p, TOK_IDENT) && check2(p, TOK_QUESTION)) {
+                    AstNode* tn = parse_typed_var_decl(p, 0, 0);
+                    if (tn) targets = astlist_append(targets, tn);
+                } else {
+                    targets = astlist_append(targets, parse_expr(p));
+                }
+            }
+            if (check(p, TOK_BE)) {
+                advance(p);
+                values = astlist_append(values, parse_expr(p));
+                while (check(p, TOK_COMMA)) {
+                    advance(p);
+                    values = astlist_append(values, parse_expr(p));
+                }
+            } else {
+                parser_error(p, "expected 'be' in multi-assignment");
+            }
+            m = ast_new(AST_MULTI_ASSIGN, let_expr->line, let_expr->col);
+            m->as.multi_assign.targets = targets;
+            m->as.multi_assign.values = values;
+            return m;
+        }
+
+        if (let_ct == TOK_BE || let_ct == TOK_EQUAL || let_ct == TOK_PLUS_BE || let_ct == TOK_MINUS_BE ||
+            let_ct == TOK_STAR_BE || let_ct == TOK_SLASH_BE || let_ct == TOK_PERCENT_BE ||
+            let_ct == TOK_CARET_BE || let_ct == TOK_AMP_BE || let_ct == TOK_PIPE_BE ||
+            let_ct == TOK_LSHIFT_BE || let_ct == TOK_RSHIFT_BE) {
+            AstNode* n;
+            advance(p);
+            if (let_ct == TOK_BE && check(p, TOK_EQUALTO)) advance(p);
+            n = ast_new(AST_ASSIGN_STMT, let_expr->line, let_expr->col);
+            n->as.assign.target_expr = let_expr;
+            n->as.assign.op = (let_ct == TOK_EQUAL) ? TOK_BE : let_ct;
+            n->as.assign.value = parse_expr(p);
+            n->as.assign.from_let = 1;
+            return n;
+        }
+
+        parser_error(p, "expected 'be' or '?' after 'let'");
+        return let_expr;
+    }
+
+    /* Typed declaration without 'let': <name>? <type> [, ...] */
+    if (check(p, TOK_IDENT) && check2(p, TOK_QUESTION)) {
+        AstList* targets = NULL;
+        AstNode* first_decl = parse_typed_var_decl(p, 0, 0);
+        int target_count = 1;
+        AstList* values = NULL;
+        int val_count = 0;
+        AstNode* m;
+
+        if (!first_decl) return NULL;
+        targets = astlist_append(targets, first_decl);
+
+        while (!p->in_table_lit && check(p, TOK_COMMA)) {
+            advance(p);
+            if (check(p, TOK_IDENT) && check2(p, TOK_QUESTION)) {
+                AstNode* tn = parse_typed_var_decl(p, 0, 0);
+                if (tn) { targets = astlist_append(targets, tn); target_count++; }
+            } else if (check(p, TOK_IDENT)) {
+                AstNode* tn = ast_new(AST_IDENT, p->current.line, p->current.col);
+                tn->as.ident.name = strdup(p->current.value);
+                targets = astlist_append(targets, tn);
+                target_count++;
+                advance(p);
+            } else {
+                parser_error(p, "expected variable declaration or identifier after ','");
+                break;
+            }
+        }
+
+        if (check(p, TOK_BE) || check(p, TOK_EQUAL)) {
+            int is_const = check(p, TOK_EQUAL);
+            int is_global = 0;
+            AstList* t;
+            advance(p);
+            if (!is_const && check(p, TOK_EQUALTO)) { is_global = 1; advance(p); }
+            for (t = targets; t; t = t->next) {
+                if (t->node->kind == AST_VAR_DECL) {
+                    t->node->as.var_decl.is_const = is_const;
+                    t->node->as.var_decl.is_global = is_global;
+                }
+            }
+            values = astlist_append(values, parse_expr(p));
+            val_count = 1;
+            while (!p->in_table_lit && check(p, TOK_COMMA)) {
+                advance(p);
+                values = astlist_append(values, parse_expr(p));
+                val_count++;
+            }
+        }
+
+        if (target_count == 1 && val_count <= 1) {
+            first_decl->as.var_decl.initializer = values ? values->node : NULL;
+            if (values) free(values);
+            free(targets);
+            return first_decl;
+        }
+
+        m = ast_new(AST_MULTI_ASSIGN, ln, col);
+        m->as.multi_assign.targets = targets;
+        m->as.multi_assign.values = values;
+        return m;
     }
 
     /* if-statement */
@@ -841,8 +1055,9 @@ static AstNode* parse_stmt(Parser* p) {
 
     /* return */
     if (check(p, TOK_RETURN)) {
+        AstNode* n;
         advance(p);
-        AstNode* n = ast_new(AST_RETURN_STMT, ln, col);
+        n = ast_new(AST_RETURN_STMT, ln, col);
         if (!check(p, TOK_NEWLINE) && !check(p, TOK_EOF) && !check(p, TOK_OK))
             n->as.ret.value = parse_expr(p);
         return n;
@@ -854,89 +1069,27 @@ static AstNode* parse_stmt(Parser* p) {
         return ast_new(AST_STOP_STMT, ln, col);
     }
 
-    /* Not a keyword statement: must be assignment or expression */
-    AstNode* expr = parse_expr(p);
+    /* Fallback: assignment or expression statement */
+    expr = parse_expr(p);
     if (!expr) return NULL;
     
-    TokenType ct = p->current.type;
-    
-    /* Check for multi-assignment (let a, b be 1, 2) */
-    if (ct == TOK_COMMA) {
-        AstList* targets = NULL;
-        targets = astlist_append(targets, expr);
-        
-        while (check(p, TOK_COMMA)) {
-            advance(p);
-            if (is_type_tok(p->current.type)) {
-                int p_ptr = 0; int p_arr_szs[4]; int p_n_dims = 0;
-                GampilType pt = parse_type_spec(p, &p_ptr, p_arr_szs, &p_n_dims);
-                if (!check(p, TOK_IDENT)) { parser_error(p, "expected identifier"); break; }
-                AstNode* tn = ast_new(AST_VAR_DECL, p->current.line, p->current.col);
-                tn->as.var_decl.type = pt;
-                tn->as.var_decl.name = strdup(p->current.value);
-                tn->as.var_decl.is_pointer = p_ptr;
-                tn->as.var_decl.num_dims = p_n_dims;
-                for(int i=0; i<p_n_dims; i++) tn->as.var_decl.array_sizes[i] = p_arr_szs[i];
-                targets = astlist_append(targets, tn);
-                advance(p);
-            } else {
-                targets = astlist_append(targets, parse_expr(p));
-            }
-        }
-        
-        AstList* values = NULL;
-        if (check(p, TOK_BE)) {
-            advance(p);
-            values = astlist_append(values, parse_expr(p));
-            while (!p->in_table_lit && check(p, TOK_COMMA)) {
-                advance(p);
-                values = astlist_append(values, parse_expr(p));
-            }
-        } else {
-            parser_error(p, "expected 'be' in multi-assignment");
-        }
-        
-        AstNode* m = ast_new(AST_MULTI_ASSIGN, expr->line, expr->col);
-        m->as.multi_assign.targets = targets;
-        m->as.multi_assign.values = values;
-        return m;
-    }
-
+    ct = p->current.type;
     if (ct == TOK_BE || ct == TOK_PLUS_BE  || ct == TOK_MINUS_BE ||
         ct == TOK_STAR_BE || ct == TOK_SLASH_BE || ct == TOK_PERCENT_BE ||
         ct == TOK_CARET_BE || ct == TOK_AMP_BE  || ct == TOK_PIPE_BE   ||
         ct == TOK_LSHIFT_BE || ct == TOK_RSHIFT_BE) {
+        AstNode* n;
         advance(p);
-        AstNode* n = ast_new(AST_ASSIGN_STMT, expr->line, expr->col);
+        n = ast_new(AST_ASSIGN_STMT, expr->line, expr->col);
         n->as.assign.target_expr = expr;
         n->as.assign.op = ct;
         n->as.assign.value = parse_expr(p);
         return n;
     }
 
-    /* Otherwise, it's an expression statement */
-    AstNode* es = ast_new(AST_EXPR_STMT, expr->line, expr->col);
+    es = ast_new(AST_EXPR_STMT, expr->line, expr->col);
     es->as.expr_stmt.expr = expr;
     return es;
-    /* printf / printn / print as statements */
-    if (check(p, TOK_PRINTF) || check(p, TOK_PRINTN) || check(p, TOK_PRINT)) {
-        AstNode* n = parse_expr(p);
-        AstNode* es = ast_new(AST_EXPR_STMT, ln, col);
-        es->as.expr_stmt.expr = n;
-        return es;
-    }
-
-    /* Fallback: expression statement */
-    return parse_expr_stmt(p);
-}
-
-static AstNode* parse_expr_stmt(Parser* p) {
-    int ln = p->current.line, col = p->current.col;
-    AstNode* expr = parse_expr(p);
-    if (!expr) return NULL;
-    AstNode* n = ast_new(AST_EXPR_STMT, ln, col);
-    n->as.expr_stmt.expr = expr;
-    return n;
 }
 
 /* ── Top-level program ──────────────────────────────────────── */
@@ -949,9 +1102,10 @@ AstNode* parser_parse(Parser* p) {
     skip_newlines(p);
 
     while (!check(p, TOK_EOF)) {
+        AstNode* s;
         skip_newlines(p);
         if (check(p, TOK_EOF)) break;
-        AstNode* s = parse_stmt(p);
+        s = parse_stmt(p);
         if (s) {
             if (s->kind == AST_BLOCK) {
                 AstList* item = s->as.block.stmts;

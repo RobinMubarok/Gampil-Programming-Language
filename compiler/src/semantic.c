@@ -32,20 +32,23 @@ static void sem_error(SemanticCtx* ctx, AstNode* n, const char* msg) {
         fprintf(stderr, "%s\n", ctx->error_msg);
         
         if (err_line > 0 && ctx->source) {
+            const char* src = ctx->source;
+            int curr_line = 1;
+            const char* line_start;
+            int i;
+
             fprintf(stderr, "  --> line %d:%d\n", err_line, err_col);
             fprintf(stderr, "   |\n");
             fprintf(stderr, "%3d| ", err_line);
             
             /* Find start of the line */
-            const char* src = ctx->source;
-            int curr_line = 1;
             while (curr_line < err_line && *src) {
                 if (*src == '\n') curr_line++;
                 src++;
             }
             
             /* Print the line */
-            const char* line_start = src;
+            line_start = src;
             while (*src && *src != '\n') {
                 fputc(*src, stderr);
                 src++;
@@ -54,7 +57,7 @@ static void sem_error(SemanticCtx* ctx, AstNode* n, const char* msg) {
             
             /* Print the caret */
             fprintf(stderr, "   | ");
-            for (int i = 1; i < err_col; i++) {
+            for (i = 1; i < err_col; i++) {
                 if (line_start[i-1] == '\t') fputc('\t', stderr);
                 else fputc(' ', stderr);
             }
@@ -71,7 +74,7 @@ static int is_numeric_type(GampilType t) {
         case GTYPE_NUM8: case GTYPE_NUM16: case GTYPE_NUM32: case GTYPE_NUM64:
         case GTYPE_ASC8: case GTYPE_ASC16: case GTYPE_ASC32: case GTYPE_ASC64:
         case GTYPE_RAT32: case GTYPE_RAT64: case GTYPE_RAT128:
-        case GTYPE_BITON: case GTYPE_BITOFF:
+        case GTYPE_BITON: case GTYPE_BITOFF: case GTYPE_REG:
             return 1;
         default: return 0;
     }
@@ -87,7 +90,8 @@ static int is_asm_instruction(const char* name) {
         "push", "pop", "call", "ret", "int", "nop", "inc", "dec", "xor", "or", "and", "shl", "shr", "lea",
         NULL
     };
-    for (int i = 0; insts[i]; i++) {
+    int i;
+    for (i = 0; insts[i]; i++) {
         if (strcmp(insts[i], name) == 0) return 1;
     }
     return 0;
@@ -145,6 +149,7 @@ static GampilType analyze_expr(SemanticCtx* ctx, AstNode* n) {
         case AST_PRINTN_CALL:
         case AST_PRINT_CALL: {
             GampilType ret = GTYPE_VOID;
+            AstList* a;
             if (n->as.call.callee) {
                 if (n->as.call.callee->kind == AST_IDENT) {
                     char* cname = n->as.call.callee->as.ident.name;
@@ -159,7 +164,7 @@ static GampilType analyze_expr(SemanticCtx* ctx, AstNode* n) {
                     ret = GTYPE_DYNAMIC; /* Higher-order call returns dynamic for now */
                 }
             }
-            for (AstList* a = n->as.call.args; a; a = a->next)
+            for (a = n->as.call.args; a; a = a->next)
                 analyze_expr(ctx, a->node);
             return ret;
         }
@@ -175,10 +180,12 @@ static GampilType analyze_expr(SemanticCtx* ctx, AstNode* n) {
                in analyze_expr return so we just return the base type */
             return tgt;
         }
-        case AST_TABLE_LIT:
-            for (AstList* e = n->as.table.elements; e; e = e->next)
+        case AST_TABLE_LIT: {
+            AstList* e;
+            for (e = n->as.table.elements; e; e = e->next)
                 analyze_node(ctx, e->node);
             return GTYPE_FIELD;
+        }
         case AST_MALLOC_CALL:
             analyze_expr(ctx, n->as.malloc_call.size_expr);
             return GTYPE_VOID;
@@ -190,18 +197,21 @@ static void analyze_node(SemanticCtx* ctx, AstNode* n) {
     if (!n) return;
     switch (n->kind) {
         case AST_FUNC_DECL: {
+            GampilType prev_ret;
+            AstList* pa;
             /* Register function */
             sym_declare_func(ctx->symtable, n->as.func_decl.name,
                              n->as.func_decl.ret_type, n->as.func_decl.params);
             sym_push_scope(ctx->symtable);
-            GampilType prev_ret = ctx->current_ret;
-            ctx->current_ret    = n->as.func_decl.ret_type;
+            prev_ret = ctx->current_ret;
+            ctx->current_ret = n->as.func_decl.ret_type;
             /* Register parameters */
-            for (AstList* pa = n->as.func_decl.params; pa; pa = pa->next) {
+            for (pa = n->as.func_decl.params; pa; pa = pa->next) {
                 AstNode* pm = pa->node;
+                Symbol* s;
                 sym_declare(ctx->symtable, pm->as.param.name, pm->as.param.type,
                             pm->as.param.is_pointer, NULL, 0, gtype_is_dynamic(pm->as.param.type));
-                Symbol* s = sym_lookup(ctx->symtable, pm->as.param.name);
+                s = sym_lookup(ctx->symtable, pm->as.param.name);
                 if (s) s->is_initialized = 1;
             }
             analyze_block(ctx, n->as.func_decl.body);
@@ -225,27 +235,65 @@ static void analyze_node(SemanticCtx* ctx, AstNode* n) {
                 }
             }
             if (n->as.var_decl.initializer) {
+                Symbol* s;
                 GampilType init_type = analyze_expr(ctx, n->as.var_decl.initializer);
-                if (n->as.var_decl.type != GTYPE_DYNAMIC && init_type != GTYPE_DYNAMIC && n->as.var_decl.type != init_type && init_type != GTYPE_UNKNOWN && n->as.var_decl.type != GTYPE_FIELD && !(is_numeric_type(n->as.var_decl.type) && is_numeric_type(init_type))) {
+                if (n->as.var_decl.type != GTYPE_DYNAMIC && init_type != GTYPE_DYNAMIC &&
+                    n->as.var_decl.type != init_type && init_type != GTYPE_UNKNOWN &&
+                    n->as.var_decl.type != GTYPE_FIELD &&
+                    !(init_type == GTYPE_FIELD && n->as.var_decl.num_dims > 0) &&
+                    !(init_type == GTYPE_VOID && n->as.var_decl.is_pointer > 0) &&
+                    !(is_numeric_type(n->as.var_decl.type) && is_numeric_type(init_type))) {
                     char msg[256];
                     snprintf(msg, sizeof(msg), "type mismatch in initialization of '%s': expected %s, got %s", n->as.var_decl.name, gtype_name(n->as.var_decl.type), gtype_name(init_type));
                     sem_error(ctx, n, msg);
                 }
-                Symbol* s = sym_lookup(ctx->symtable, n->as.var_decl.name);
-                if (s) s->is_initialized = 1;
+                s = sym_lookup(ctx->symtable, n->as.var_decl.name);
+                if (s) {
+                    s->is_initialized = 1;
+                    s->is_const = n->as.var_decl.is_const;
+                }
             } else if (n->as.var_decl.num_dims > 0 || n->as.var_decl.type == GTYPE_FIELD) {
                 Symbol* s = sym_lookup(ctx->symtable, n->as.var_decl.name);
-                if (s) s->is_initialized = 1;
+                if (s) {
+                    s->is_initialized = 1;
+                    s->is_const = n->as.var_decl.is_const;
+                }
+            } else {
+                Symbol* s = sym_lookup(ctx->symtable, n->as.var_decl.name);
+                if (s) s->is_const = n->as.var_decl.is_const;
             }
             break;
         }
         case AST_ASSIGN_STMT: {
-            GampilType target_type = analyze_expr(ctx, n->as.assign.target_expr);
-            GampilType val_type = analyze_expr(ctx, n->as.assign.value);
+            AstNode* t = n->as.assign.target_expr;
+            GampilType target_type = GTYPE_UNKNOWN;
+            GampilType val_type;
+            int is_lvalue = 0;
+
+            if (t->kind == AST_IDENT && n->as.assign.from_let && n->as.assign.op == TOK_BE) {
+                Symbol* existing = sym_lookup(ctx->symtable, t->as.ident.name);
+                if (!existing) {
+                    Symbol* s;
+                    sym_declare(ctx->symtable, t->as.ident.name, GTYPE_DYNAMIC, 0, NULL, 0, 1);
+                    s = sym_lookup(ctx->symtable, t->as.ident.name);
+                    if (s) s->is_initialized = 1;
+                }
+            }
+            if (t->kind == AST_IDENT && n->as.assign.op == TOK_BE) {
+                Symbol* s = sym_lookup(ctx->symtable, t->as.ident.name);
+                if (!s) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), "undefined variable '%s'", t->as.ident.name);
+                    sem_error(ctx, t, msg);
+                } else {
+                    target_type = s->type;
+                }
+            } else {
+                target_type = analyze_expr(ctx, t);
+            }
+            val_type = analyze_expr(ctx, n->as.assign.value);
 
             /* Check if target_expr is a valid l-value */
-            int is_lvalue = 0;
-            AstNode* t = n->as.assign.target_expr;
             if (t->kind == AST_IDENT) is_lvalue = 1;
             else if (t->kind == AST_INDEX_EXPR) is_lvalue = 1;
             else if (t->kind == AST_FIELD_EXPR) is_lvalue = 1;
@@ -257,6 +305,11 @@ static void analyze_node(SemanticCtx* ctx, AstNode* n) {
 
             if (t->kind == AST_IDENT) {
                 Symbol* s = sym_lookup(ctx->symtable, t->as.ident.name);
+                if (s && s->is_const) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), "cannot reassign constant '%s'", t->as.ident.name);
+                    sem_error(ctx, n, msg);
+                }
                 if (s) s->is_initialized = 1;
             }
 
@@ -268,14 +321,17 @@ static void analyze_node(SemanticCtx* ctx, AstNode* n) {
             break;
         }
         case AST_MULTI_ASSIGN: {
-            for (AstList* v = n->as.multi_assign.values; v; v = v->next)
+            AstList* v;
+            AstList* t;
+            for (v = n->as.multi_assign.values; v; v = v->next)
                 analyze_expr(ctx, v->node);
                 
-            for (AstList* t = n->as.multi_assign.targets; t; t = t->next) {
+            for (t = n->as.multi_assign.targets; t; t = t->next) {
                 AstNode* target = t->node;
                 if (target->kind == AST_VAR_DECL) {
+                    Symbol* s;
                     analyze_node(ctx, target);
-                    Symbol* s = sym_lookup(ctx->symtable, target->as.var_decl.name);
+                    s = sym_lookup(ctx->symtable, target->as.var_decl.name);
                     if (s) s->is_initialized = 1;
                 } else if (target->kind == AST_IDENT) {
                     Symbol* s = sym_lookup(ctx->symtable, target->as.ident.name);
@@ -290,27 +346,32 @@ static void analyze_node(SemanticCtx* ctx, AstNode* n) {
             }
             break;
         }
-        case AST_IF_STMT:
-            for (GuardClause* g = n->as.if_stmt.guards; g; g = g->next) {
+        case AST_IF_STMT: {
+            GuardClause* g;
+            for (g = n->as.if_stmt.guards; g; g = g->next) {
                 analyze_expr(ctx, g->cond);
                 analyze_block(ctx, g->body);
             }
             break;
+        }
         case AST_REDO_LOOP: {
             int prev_in = ctx->in_loop;
+            AstList* a;
+            AstList* it;
             ctx->in_loop++;
             sym_push_scope(ctx->symtable);
-            for (AstList* a = n->as.redo_loop.arrays; a; a = a->next)
+            for (a = n->as.redo_loop.arrays; a; a = a->next)
                 analyze_expr(ctx, a->node);
             analyze_expr(ctx, n->as.redo_loop.while_cond);
-            for (AstList* it = n->as.redo_loop.iters; it; it = it->next) {
+            for (it = n->as.redo_loop.iters; it; it = it->next) {
                 AstNode* iter_node = it->node;
+                Symbol* s;
                 sym_declare(ctx->symtable, iter_node->as.var_decl.name,
                             iter_node->as.var_decl.type,
                             iter_node->as.var_decl.is_pointer,
                             iter_node->as.var_decl.array_sizes, iter_node->as.var_decl.num_dims,
                             gtype_is_dynamic(iter_node->as.var_decl.type));
-                Symbol* s = sym_lookup(ctx->symtable, iter_node->as.var_decl.name);
+                s = sym_lookup(ctx->symtable, iter_node->as.var_decl.name);
                 if (s) s->is_initialized = 1;
             }
             analyze_block(ctx, n->as.redo_loop.body);
@@ -342,28 +403,31 @@ static void analyze_node(SemanticCtx* ctx, AstNode* n) {
 }
 
 static void analyze_block(SemanticCtx* ctx, AstNode* block) {
+    AstList* s;
     if (!block) return;
     sym_push_scope(ctx->symtable);
-    for (AstList* s = block->as.block.stmts; s; s = s->next)
+    for (s = block->as.block.stmts; s; s = s->next)
         analyze_node(ctx, s->node);
     sym_pop_scope(ctx->symtable);
 }
 
 int semantic_analyze(SemanticCtx* ctx, AstNode* program) {
+    AstList* d;
+    Symbol* algo_sym;
     if (!program || program->kind != AST_PROGRAM) return -1;
     /* First pass: register all top-level functions */
-    for (AstList* d = program->as.program.decls; d; d = d->next) {
+    for (d = program->as.program.decls; d; d = d->next) {
         AstNode* n = d->node;
         if (n && n->kind == AST_FUNC_DECL)
             sym_declare_func(ctx->symtable, n->as.func_decl.name,
                              n->as.func_decl.ret_type, n->as.func_decl.params);
     }
     /* Second pass: full analysis */
-    for (AstList* d = program->as.program.decls; d; d = d->next)
+    for (d = program->as.program.decls; d; d = d->next)
         analyze_node(ctx, d->node);
         
     /* Enforce entry function */
-    Symbol* algo_sym = sym_lookup(ctx->symtable, "algo");
+    algo_sym = sym_lookup(ctx->symtable, "algo");
     if (!algo_sym || !algo_sym->is_function) {
         fprintf(stderr, "Error: missing entry function 'algo'\n");
         ctx->had_error = 1;

@@ -108,11 +108,12 @@ AstNode* ast_new(AstKind kind, int line, int col) {
 /* ── AstList ────────────────────────────────────────────────── */
 
 AstList* astlist_append(AstList* list, AstNode* node) {
+    AstList* cur;
     AstList* item = (AstList*)malloc(sizeof(AstList));
     item->node = node;
     item->next = NULL;
     if (!list) return item;
-    AstList* cur = list;
+    cur = list;
     while (cur->next) cur = cur->next;
     cur->next = item;
     return list;
@@ -127,27 +128,33 @@ AstList* astlist_prepend(AstList* list, AstNode* node) {
 
 int astlist_len(AstList* list) {
     int n = 0;
-    for (AstList* c = list; c; c = c->next) n++;
+    AstList* c;
+    for (c = list; c; c = c->next) n++;
     return n;
 }
 
 /* ── Debug printer ──────────────────────────────────────────── */
 
-static void print_indent(int n) { for (int i = 0; i < n*2; i++) putchar(' '); }
+static void print_indent(int n) {
+    int i;
+    for (i = 0; i < n*2; i++) putchar(' ');
+}
 
 void ast_print(AstNode* node, int indent) {
+    AstList* c;
+    GuardClause* g;
     if (!node) { print_indent(indent); printf("<null>\n"); return; }
     print_indent(indent);
     switch (node->kind) {
         case AST_PROGRAM:
             printf("PROGRAM\n");
-            for (AstList* c = node->as.program.decls; c; c = c->next)
+            for (c = node->as.program.decls; c; c = c->next)
                 ast_print(c->node, indent+1);
             break;
         case AST_FUNC_DECL:
             printf("FUNC_DECL %s -> %s\n", node->as.func_decl.name,
                    gtype_name(node->as.func_decl.ret_type));
-            for (AstList* c = node->as.func_decl.params; c; c = c->next)
+            for (c = node->as.func_decl.params; c; c = c->next)
                 ast_print(c->node, indent+1);
             ast_print(node->as.func_decl.body, indent+1);
             break;
@@ -166,7 +173,7 @@ void ast_print(AstNode* node, int indent) {
             break;
         case AST_IF_STMT:
             printf("IF_STMT\n");
-            for (GuardClause* g = node->as.if_stmt.guards; g; g = g->next) {
+            for (g = node->as.if_stmt.guards; g; g = g->next) {
                 print_indent(indent+1);
                 printf("GUARD%s\n", g->is_else_and ? " (else and)" : "");
                 ast_print(g->cond, indent+2);
@@ -177,13 +184,13 @@ void ast_print(AstNode* node, int indent) {
             printf("REDO_LOOP%s\n", node->as.redo_loop.quite ? " (quite)" : "");
             if (node->as.redo_loop.arrays) {
                 print_indent(indent+1); printf("ITER_ARRAYS:\n");
-                for (AstList* a = node->as.redo_loop.arrays; a; a = a->next)
-                    ast_print(a->node, indent+2);
+                for (c = node->as.redo_loop.arrays; c; c = c->next)
+                    ast_print(c->node, indent+2);
             }
             if (node->as.redo_loop.iters) {
                 print_indent(indent+1); printf("ITERS:\n");
-                for (AstList* i = node->as.redo_loop.iters; i; i = i->next)
-                    ast_print(i->node, indent+2);
+                for (c = node->as.redo_loop.iters; c; c = c->next)
+                    ast_print(c->node, indent+2);
             }
             ast_print(node->as.redo_loop.body, indent+1);
             break;
@@ -210,7 +217,7 @@ void ast_print(AstNode* node, int indent) {
         case AST_STOP_STMT:   printf("STOP\n"); break;
         case AST_BLOCK:
             printf("BLOCK\n");
-            for (AstList* c = node->as.block.stmts; c; c = c->next)
+            for (c = node->as.block.stmts; c; c = c->next)
                 ast_print(c->node, indent+1);
             break;
         case AST_ASSIGN_STMT:
@@ -221,10 +228,10 @@ void ast_print(AstNode* node, int indent) {
         case AST_MULTI_ASSIGN:
             printf("MULTI_ASSIGN\n");
             print_indent(indent+1); printf("TARGETS:\n");
-            for (AstList* c = node->as.multi_assign.targets; c; c = c->next)
+            for (c = node->as.multi_assign.targets; c; c = c->next)
                 ast_print(c->node, indent+2);
             print_indent(indent+1); printf("VALUES:\n");
-            for (AstList* c = node->as.multi_assign.values; c; c = c->next)
+            for (c = node->as.multi_assign.values; c; c = c->next)
                 ast_print(c->node, indent+2);
             break;
         case AST_BINARY_EXPR:
@@ -242,7 +249,7 @@ void ast_print(AstNode* node, int indent) {
         case AST_PRINT_CALL:
             printf("CALL\n");
             ast_print(node->as.call.callee, indent+1);
-            for (AstList* c = node->as.call.args; c; c = c->next)
+            for (c = node->as.call.args; c; c = c->next)
                 ast_print(c->node, indent+1);
             break;
         case AST_INDEX_EXPR:
@@ -271,7 +278,7 @@ void ast_print(AstNode* node, int indent) {
         case AST_NIL_LIT:     printf("NIL\n"); break;
         case AST_TABLE_LIT:
             printf("TABLE\n");
-            for (AstList* c = node->as.table.elements; c; c = c->next)
+            for (c = node->as.table.elements; c; c = c->next)
                 ast_print(c->node, indent+1);
             break;
         case AST_ELSE_EXPR:   printf("ELSE\n"); break;

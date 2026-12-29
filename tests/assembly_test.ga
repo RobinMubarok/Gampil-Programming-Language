@@ -1,12 +1,12 @@
 ` Gampil Assembly and Registers Test `
 
-bitOff algo[asc8()() args]:
-    num16 a, num16 b, num16 c be 1_000
-    printf ["a: %d, b: %d, c: %d\n", a, b, c]
+define (algo (args? asc8[][]))? bitOff:
+    let a? num16, b? num16, c? num16 be 1_000
+    printf "a: %d, b: %d, c: %d\n" a b c
 
-    eax varReg be 20
-    printf ["varReg before mov: %d\n", varReg]
+    let varReg? eax be 20
+    printf "varReg before mov: %d\n" varReg
     
-    mov[varReg, 42]
-    printf ["varReg after mov: %d\n", varReg]
+    mov varReg 42
+    printf "varReg after mov: %d\n" varReg
 ok

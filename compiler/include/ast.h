@@ -67,7 +67,7 @@ typedef enum {
     AST_ELSE_EXPR,      /* else */
 
     /* Python runtime call — for `let` types */
-    AST_PYRUNTIME_STMT, /* any statement involving `let` vars      */
+    AST_PYRUNTIME_STMT /* any statement involving `let` vars      */
 } AstKind;
 
 /* ── Gampil type representation ──────────────────────────────*/
@@ -122,12 +122,14 @@ struct AstNode {
         struct {
             GampilType type;
             char*      name;
-            int        is_pointer;   /* num32() → pointer   */
+            int        is_pointer;   /* num32[] → pointer   */
             int        array_sizes[4];
             int        num_dims;
             AstNode*   initializer;  /* NULL if uninitialized   */
             AstList*   field_params; /* for field({types}) var  */
             char*      reg_name;     /* Register name (e.g. eax) */
+            int        is_const;     /* 1 = 'equal'             */
+            int        is_global;    /* 1 = 'be equalTo'        */
         } var_decl;
 
         /* AST_PARAM */
@@ -160,6 +162,7 @@ struct AstNode {
             AstNode*   target_expr; /* variable or access expression */
             TokenType  op;         /* TOK_BE, TOK_PLUS_BE, etc.   */
             AstNode*   value;
+            int        from_let;   /* 1 if statement started with 'let' */
         } assign;
 
         /* AST_MULTI_ASSIGN */

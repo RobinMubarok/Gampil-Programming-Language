@@ -22,6 +22,7 @@ typedef struct Symbol {
     AstList*    func_params;  /* list of AST_PARAM nodes          */
     int         is_dynamic;   /* 1 = `let` type → Python runtime  */
     int         is_initialized; /* 1 = initialized, 0 = uninitialized */
+    int         is_const;     /* 1 = declared with 'equal'        */
     struct Symbol* next;      /* chaining in hash bucket          */
 } Symbol;
 

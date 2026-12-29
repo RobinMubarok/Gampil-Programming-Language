@@ -1,8 +1,8 @@
-num16 testFunc[]:
+define (testFunc)? num16:
     return "string"
 ok
 
-bitOff algo[]:
-    num16 a be testFunc[]
-    printf ["%d\n", a]
+define (algo)? bitOff:
+    let a? num16 be (testFunc)
+    printf "%d\n" a
 ok

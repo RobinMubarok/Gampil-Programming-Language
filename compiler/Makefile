@@ -4,7 +4,7 @@
 # ============================================================
 
 CC      = gcc
-CFLAGS  = -Wall -Wextra -g -std=c11
+CFLAGS  = -Wall -Wextra -g -std=c89
 INCDIR  = include
 SRCDIR  = src
 OBJDIR  = build

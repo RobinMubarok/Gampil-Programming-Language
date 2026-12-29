@@ -16,6 +16,7 @@ typedef struct Parser {
     int     had_error;
     char    error_msg[512];
     int     in_table_lit;
+    int     in_call_args;
 } Parser;
 
 /* Create a parser from a lexer */
