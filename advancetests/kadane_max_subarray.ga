@@ -46,5 +46,10 @@ define (algo (args? asc8[][]))? bitOff:
     let best? num64 be (max_subarray nums n)
     reverse_arr nums n
 
-    printf "Kadane(10000) max=%lld | reversed_ok=%d\n" best (nums[0] = last0 and nums[n - 1] = first0)
+    let total? num64 be 0
+    redo nums as val? num32:
+        let total +be val
+    ok
+
+    printf "Kadane(10000) max=%lld | reversed_ok=%d | redo_as_sum=%lld\n" best (nums[0] = last0 and nums[n - 1] = first0) total
 ok

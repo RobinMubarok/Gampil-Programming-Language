@@ -16,7 +16,7 @@ No | File                   | Compile (ms) | Run (ms) | Status | Keterangan
 6  | fibonacci.ga           |         8936 |     1428 | PASS   | Fib(35) rekursif (~29.8M calls) + Fib(80) iteratif
 7  | factorial_gcd.ga       |         8146 |     3499 | PASS   | 20! (64-bit) + 100.000 iterasi GCD & LCM
 8  | sieve_primes.ga        |         6552 |      511 | PASS   | Sieve of Eratosthenes N=100.000 (9.592 prima)
-9  | kadane_max_subarray.ga |         7825 |      697 | PASS   | Kadane + Reverse 10.000 elemen (reversed_ok=1)
+9  | kadane_max_subarray.ga |        15424 |      639 | PASS   | Kadane + Reverse + redo-as 10.000 elemen (reversed_ok=1)
 10 | matrix_mul.ga          |         9928 |     1074 | PASS   | Perkalian Matriks 2D 50x50 (125.000 MAC ops)
 11 | knapsack_dp.ga         |         6270 |      712 | PASS   | 0/1 Knapsack DP (50 item, cap=5000 -> 13353)
 12 | fast_power.ga          |        10110 |     1011 | PASS   | 100.000 mod_pow + 3 ^be 4 = 81 (Akurat)
@@ -53,7 +53,8 @@ No | File                   | Compile (ms) | Run (ms) | Status | Keterangan
   Output : Primes <= 100000: 9592
 
 [9] kadane_max_subarray.ga -> kadane_max_subarray.exe
-  Output : Kadane(10000) max=97 | reversed_ok=1
+  Output : Kadane(10000) max=97 | reversed_ok=1 | redo_as_sum=-959347
+  Catatan: Menguji `redo nums as val? num32:` pada 10.000 elemen setelah reverse.
 
 [10] matrix_mul.ga -> matrix_mul.exe
   Output : MatrixMul(50x50): C[0][0]=1125 C[25][25]=800 trace=50625
