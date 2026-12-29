@@ -48,6 +48,7 @@ typedef enum {
     AST_NIL_LIT,        /* nil                                     */
     AST_TABLE_LIT,      /* { elements }                            */
     AST_ADDR_OF,        /* @var — address-of / pointer             */
+    AST_DEREF,          /* var@ — pointer dereference (value)      */
 
     /* Builtin calls (treated specially in codegen) */
     AST_PRINTF_CALL,    /* printf[fmt, ...]                        */

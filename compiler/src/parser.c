@@ -397,8 +397,8 @@ static AstNode* parse_primary(Parser* p) {
         n = ast_new(AST_IDENT, ln, col);
         n->as.ident.name = name;
         
-        /* Trailing accessors loop: chained .field or [index] */
-        while (check(p, TOK_DOT) || check(p, TOK_LBRACKET)) {
+        /* Trailing accessors loop: chained .field, [index], or @ (deref) */
+        while (check(p, TOK_DOT) || check(p, TOK_LBRACKET) || check(p, TOK_AT)) {
             if (check(p, TOK_DOT)) {
                 AstNode* fa;
                 advance(p);
@@ -416,6 +416,12 @@ static AstNode* parse_primary(Parser* p) {
                 idx->as.index.index = parse_expr(p);
                 consume(p, TOK_RBRACKET, "expected ']'");
                 n = idx;
+            } else if (check(p, TOK_AT)) {
+                AstNode* dr;
+                advance(p); /* @ */
+                dr = ast_new(AST_DEREF, p->current.line, p->current.col);
+                dr->as.addr_of.target = n;
+                n = dr;
             }
         }
 

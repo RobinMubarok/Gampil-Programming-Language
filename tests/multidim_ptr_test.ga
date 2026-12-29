@@ -7,6 +7,6 @@ define (algo)? bitOff:
     let arr2? num16[3] be {4, 5, 6}
     let arr3? num16[][2] be {arr1, arr2}
 
-    printf "Value of a through pointer c: %d\n" c[0][0]
+    printf "Value of a through pointer c: %d\n" c@@
     printf "Array 2D element arr3[1][2]: %d\n" arr3[1][2]
 ok

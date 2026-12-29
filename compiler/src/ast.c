@@ -286,6 +286,10 @@ void ast_print(AstNode* node, int indent) {
             printf("ADDR_OF\n");
             ast_print(node->as.addr_of.target, indent+1);
             break;
+        case AST_DEREF:
+            printf("DEREF\n");
+            ast_print(node->as.addr_of.target, indent+1);
+            break;
         case AST_PYRUNTIME_STMT:
             printf("PYRUNTIME: %s\n", node->as.pyruntime.snippet); break;
         default:              printf("AST_NODE(%d)\n", node->kind); break;
@@ -374,7 +378,8 @@ void ast_free(AstNode* node) {
             if (node->as.str_lit.prefix) free(node->as.str_lit.prefix);
             break;
         case AST_COMPLEX_LIT: free(node->as.complex_lit.value); break;
-        case AST_ADDR_OF:   ast_free(node->as.addr_of.target); break;
+        case AST_ADDR_OF:
+        case AST_DEREF:   ast_free(node->as.addr_of.target); break;
         case AST_TABLE_LIT: astlist_free(node->as.table.elements); break;
         case AST_PYRUNTIME_STMT: free(node->as.pyruntime.snippet); break;
         case AST_MALLOC_CALL: ast_free(node->as.malloc_call.size_expr); break;

@@ -10,7 +10,7 @@ define (algo (args? asc8[][]))? bitOff:
     \ Pointer to variable
     let target? num16 be 42
     let ptr? num16[] be @target
-    printf "*ptr = %d\n" ptr[0]
+    printf "*ptr = %d\n" ptr@
 
     \ Modify through array
     let arr[1] be 99

@@ -489,6 +489,11 @@ static void gen_expr(CodegenCtx* ctx, AstNode* n) {
             emit(ctx, "&");
             gen_expr(ctx, n->as.addr_of.target);
             break;
+        case AST_DEREF:
+            emit(ctx, "(*(");
+            gen_expr(ctx, n->as.addr_of.target);
+            emit(ctx, "))");
+            break;
         case AST_UNARY_EXPR:
             switch (n->as.unary.op) {
                 case TOK_NOT:   emit(ctx, "!"); break;

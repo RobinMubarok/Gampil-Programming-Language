@@ -199,6 +199,13 @@ To access an element, use square brackets `[]`.
 printf "%d" varArray[0]
 ```
 
+For pointers, use `@var` to take the address of a variable and `var@` to dereference (get the value).
+
+```gampil
+let ptr? num16[] be @x
+printf "%d" ptr@
+```
+
 ## Loops
 
 Gampil introduces the **redo loop**, a versatile looping construct capable of emulating `for`, `while`, and other looping patterns.
@@ -402,6 +409,13 @@ Untuk memperoleh nilai, dapat menggunakan kurung siku ```[]```.
 
 ```
   printf "%d" varArray[0]
+```
+
+Untuk pointer, gunakan `@var` untuk mengambil alamat variabel dan `var@` untuk mengambil nilainya.
+
+```
+  let ptr? num16[] be @x
+  printf "%d" ptr@
 ```
 
 ### Loop

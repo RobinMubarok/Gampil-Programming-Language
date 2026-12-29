@@ -7,6 +7,7 @@
  the rules for variable declaration follows 'https://youtu.be/B3iEUwL2PVo?si=PsQaXimqZXocTEFl'
  function declaration syntax: "define (<funcname> (<dec|init>) (...))? <retType>: ... ok"
  function call follows rules from 'https://felixspringer.xyz/homepage/blog/raw/myOwnImplementationOfIExpressions.html'
+ pointer now uses '@var' as address operator and 'var@' as value operator
 `
 
 define (algo (args? asc8[][]))? bitOff:

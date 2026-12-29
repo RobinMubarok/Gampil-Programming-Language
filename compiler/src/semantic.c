@@ -180,6 +180,9 @@ static GampilType analyze_expr(SemanticCtx* ctx, AstNode* n) {
                in analyze_expr return so we just return the base type */
             return tgt;
         }
+        case AST_DEREF: {
+            return analyze_expr(ctx, n->as.addr_of.target);
+        }
         case AST_TABLE_LIT: {
             AstList* e;
             for (e = n->as.table.elements; e; e = e->next)
@@ -297,6 +300,7 @@ static void analyze_node(SemanticCtx* ctx, AstNode* n) {
             if (t->kind == AST_IDENT) is_lvalue = 1;
             else if (t->kind == AST_INDEX_EXPR) is_lvalue = 1;
             else if (t->kind == AST_FIELD_EXPR) is_lvalue = 1;
+            else if (t->kind == AST_DEREF) is_lvalue = 1;
             else if (t->kind == AST_CALL_EXPR) is_lvalue = 1; /* In C, macros or returning pointers could act as l-values, we'll allow for flexibility */
 
             if (!is_lvalue) {
