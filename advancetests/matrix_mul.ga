@@ -1,0 +1,44 @@
+` 50x50 2D Matrix Multiplication Stress Benchmark in Gampil `
+
+define (algo (args? asc8[][]))? bitOff:
+    let N? num32 equal 50
+    let A? num64[50][50]
+    let B? num64[50][50]
+    let C? num64[50][50]
+
+    let i? num32 be 0
+    redo: while i < N
+        let j? num32 be 0
+        redo: while j < N
+            let A[i][j] be (i + j + 1) % 10
+            let B[i][j] be (i * 2 + j + 1) % 10
+            let j +be 1
+        ok
+        let i +be 1
+    ok
+
+    let i be 0
+    redo: while i < N
+        let j? num32 be 0
+        redo: while j < N
+            let sum? num64 be 0
+            let k? num32 be 0
+            redo: while k < N
+                let sum +be A[i][k] * B[k][j]
+                let k +be 1
+            ok
+            let C[i][j] be sum
+            let j +be 1
+        ok
+        let i +be 1
+    ok
+
+    let diag? num64 be 0
+    let d? num32 be 0
+    redo: while d < N
+        let diag +be C[d][d]
+        let d +be 1
+    ok
+
+    printf "MatrixMul(50x50): C[0][0]=%lld C[25][25]=%lld trace=%lld\n" C[0][0] C[25][25] diag
+ok

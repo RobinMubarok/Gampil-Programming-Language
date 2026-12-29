@@ -1,0 +1,17 @@
+` Assembly & CPU Register Stress Benchmark (10M iterations) in Gampil `
+
+define (algo (args? asc8[][]))? bitOff:
+    \ Single-register tight loop (avoids printf clobbering mid-loop)
+    let acc? ebx be 0
+    let i? num32 be 0
+    redo: while i < 10000000
+        inc acc
+        let i +be 1
+    ok
+    printf "ASM 10M inc ebx: acc=%d\n" acc
+
+    \ Bit-shift multiply via shl
+    let v? ecx be 9
+    shl v 4
+    printf "ASM shl 9 by 4 = %d\n" v
+ok

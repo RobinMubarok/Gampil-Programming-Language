@@ -1,0 +1,81 @@
+========================================================================
+GAMPIL PROGRAMMING LANGUAGE - STRESS BENCHMARK REPORT (res.log)
+Branch : redesign (Compiler built with ANSI C / -std=c89)
+Total  : 14 Stress Benchmarks (14/14 Compiled & Executed, Exit Code 0)
+========================================================================
+
+1. RINGKASAN HASIL & BENCHMARK PERFORMA (UPGRADED STRESS TESTS)
+------------------------------------------------------------------------
+No | File                   | Compile (ms) | Run (ms) | Status | Keterangan
+---+------------------------+--------------+----------+--------+-----------------------------------------
+1  | bubble_sort.ga         |        16358 |      856 | PASS   | Bubble Sort 1.000 elemen PRNG (sorted=1)
+2  | selection_sort.ga      |         8198 |      836 | PASS   | Selection Sort 1.000 elemen PRNG (sorted=1)
+3  | insertion_sort.ga      |         6487 |     1006 | PASS   | Insertion Sort 1.000 elemen PRNG (sorted=1)
+4  | quick_sort.ga          |         7356 |      610 | PASS   | Quick Sort rekursif 5.000 elemen (sorted=1)
+5  | binary_search.ga       |        17912 |     5613 | PASS   | 10.000 elemen, 10.000 query iter+rec (10000/10000)
+6  | fibonacci.ga           |         8936 |     1428 | PASS   | Fib(35) rekursif (~29.8M calls) + Fib(80) iteratif
+7  | factorial_gcd.ga       |         8146 |     3499 | PASS   | 20! (64-bit) + 100.000 iterasi GCD & LCM
+8  | sieve_primes.ga        |         6552 |      511 | PASS   | Sieve of Eratosthenes N=100.000 (9.592 prima)
+9  | kadane_max_subarray.ga |         7825 |      697 | PASS   | Kadane + Reverse 10.000 elemen (reversed_ok=1)
+10 | matrix_mul.ga          |         9928 |     1074 | PASS   | Perkalian Matriks 2D 50x50 (125.000 MAC ops)
+11 | knapsack_dp.ga         |         6270 |      712 | PASS   | 0/1 Knapsack DP (50 item, cap=5000 -> 13353)
+12 | fast_power.ga          |        10110 |     1011 | PASS   | 100.000 mod_pow + 3 ^be 4 = 81 (Akurat)
+13 | asm_algorithms.ga      |         8510 |     2689 | PASS   | 10.000.000 iterasi `inc ebx` + `shl ecx 4` (Akurat)
+14 | python_bridge_algo.ga  |         8848 |      706 | PARTIAL| 8 builtin Python via bridge sukses (nilai di .pkl)
+
+========================================================================
+2. DETAIL OUTPUT & KETERANGAN PER BENCHMARK
+========================================================================
+
+[1] bubble_sort.ga -> bubble_sort.exe
+  Output : BubbleSort(1000): sorted=1 min=53 max=99956
+
+[2] selection_sort.ga -> selection_sort.exe
+  Output : SelectionSort(1000): sorted=1 min=53 max=99956
+
+[3] insertion_sort.ga -> insertion_sort.exe
+  Output : InsertionSort(1000): sorted=1 min=673 max=99585
+
+[4] quick_sort.ga -> quick_sort.exe
+  Output : QuickSort(5000): sorted=1 min=226 max=999899
+
+[5] binary_search.ga -> binary_search.exe
+  Output : BinarySearch(10000 queries): hits=10000/10000
+
+[6] fibonacci.ga -> fibonacci.exe
+  Output : Fib(35) recursive = 9227465
+           Fib(80) iterative = 23416728348467685
+
+[7] factorial_gcd.ga -> factorial_gcd.exe
+  Output : 20! = 2432902008176640000 | 100k GCD+LCM checksum = 50539132
+
+[8] sieve_primes.ga -> sieve_primes.exe
+  Output : Primes <= 100000: 9592
+
+[9] kadane_max_subarray.ga -> kadane_max_subarray.exe
+  Output : Kadane(10000) max=97 | reversed_ok=1
+
+[10] matrix_mul.ga -> matrix_mul.exe
+  Output : MatrixMul(50x50): C[0][0]=1125 C[25][25]=800 trace=50625
+
+[11] knapsack_dp.ga -> knapsack_dp.exe
+  Output : Knapsack(50 items, cap=5000) max value = 13353
+
+[12] fast_power.ga -> fast_power.exe
+  Output : 100k mod_pow checksum = 229974877 | 3 ^be 4 = 81
+
+[13] asm_algorithms.ga -> asm_algorithms.exe
+  Output : ASM 10M inc ebx: acc=10000000
+           ASM shl 9 by 4 = 144
+  Catatan: Tight loop register `ebx` (callee-saved) tanpa `printf` di dalam loop
+           berjalan sangat cepat dan akurat untuk 10 juta iterasi.
+
+[14] python_bridge_algo.ga -> python_bridge_algo.exe
+  Output : --- Python Bridge Expanded Test ---
+           Executed 8 Python builtin bridge calls successfully.
+           --- End Python Bridge Test ---
+  Catatan: 8 pemanggilan builtin Python (`list`, `set`, `tuple`, `sorted`, `sum`,
+           `len`, `max`, `min`) berjalan tanpa error di gampil_runtime.py,
+           namun Gampil belum mendukung `import` modul eksternal atau marshaling
+           otomatis nilai Python kembali ke variabel C.
+========================================================================

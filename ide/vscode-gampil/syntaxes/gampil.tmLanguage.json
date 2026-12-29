@@ -102,11 +102,11 @@
     "keywords": {
       "patterns": [
         {
-          "match": "\\b(define|let|be|equal|equalTo|if|but|butif|else|and|or|not|redo|while|as|quite|return|stop|field|algo|ok)\\b",
+          "match": "\\b(define|let|be|equal|equalTo|if|but|butif|else|and|or|not|redo|while|as|quite|return|stop|field|algo|ok|cite)\\b",
           "name": "keyword.control.gampil"
         },
         {
-          "match": "\\b(true|false|nil)\\b",
+          "match": "\\b(true|false|True|False|nil)\\b",
           "name": "constant.language.gampil"
         },
         {
@@ -130,8 +130,12 @@
           "name": "entity.name.function.gampil"
         },
         {
-          "match": "(?<=\\()([a-zA-Z_][a-zA-Z0-9_]*)(?=\\s+[^)?])",
+          "match": "(?<=\\()([a-zA-Z_][a-zA-Z0-9_]*)(?=\\s+[^)?]|\\s*\\))",
           "name": "entity.name.function.gampil"
+        },
+        {
+          "match": "\\b(mov|add|sub|mul|div|jmp|cmp|je|jne|jg|jge|jl|jle|push|pop|call|ret|int|nop|inc|dec|xor|shl|shr|lea)\\b",
+          "name": "support.function.assembly.gampil"
         }
       ]
     },
@@ -162,11 +166,11 @@
     "operators": {
       "patterns": [
         {
-          "match": "(\\+|-|\\*|/|%|\\^|&|\\||<<|>>)=?",
-          "name": "keyword.operator.gampil"
+          "match": "(\\+|-|\\*|/|%|\\^|&|\\|\\||\\||<<|>>)\\s*be\\b",
+          "name": "keyword.operator.assignment.compound.gampil"
         },
         {
-          "match": "(@|=|!|<|>|<=|>=|~)",
+          "match": "(<<|>>|<=|>=|!=|\\|\\||[+\\-*/%^&=!<>~@?])",
           "name": "keyword.operator.gampil"
         }
       ]

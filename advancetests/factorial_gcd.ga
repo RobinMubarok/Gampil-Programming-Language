@@ -1,0 +1,33 @@
+` Factorial (20!) & 100,000 GCD/LCM Stress Benchmark in Gampil `
+
+define (factorial (n? num32))? num64:
+    if n <= 1:
+        return 1
+    ok
+    return n * (factorial (n - 1))
+ok
+
+define (gcd (a? num64) (b? num64))? num64:
+    redo: while b != 0
+        let t? num64 be b
+        let b be a % b
+        let a be t
+    ok
+    return a
+ok
+
+define (lcm (a? num64) (b? num64))? num64:
+    let g? num64 be (gcd a b)
+    return (a / g) * b
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let f20? num64 be (factorial 20)
+    let acc? num64 be 0
+    let i? num64 be 1
+    redo: while i <= 100000
+        let acc +be (gcd i (i + 37)) + (lcm (i % 97 + 1) 18)
+        let i +be 1
+    ok
+    printf "20! = %lld | 100k GCD+LCM checksum = %lld\n" f20 acc
+ok

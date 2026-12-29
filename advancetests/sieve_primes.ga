@@ -1,0 +1,37 @@
+` Sieve of Eratosthenes Stress Benchmark (N = 100,000) in Gampil `
+
+define (algo (args? asc8[][]))? bitOff:
+    let limit? num32 equal 100000
+    let is_prime? num8[100001]
+    let i? num32 be 0
+
+    redo: while i <= limit
+        let is_prime[i] be 1
+        let i +be 1
+    ok
+    let is_prime[0] be 0
+    let is_prime[1] be 0
+
+    let p? num32 be 2
+    redo: while p * p <= limit
+        if is_prime[p] = 1:
+            let mult? num32 be p * p
+            redo: while mult <= limit
+                let is_prime[mult] be 0
+                let mult +be p
+            ok
+        ok
+        let p +be 1
+    ok
+
+    let count? num32 be 0
+    let k? num32 be 2
+    redo: while k <= limit
+        if is_prime[k] = 1:
+            let count +be 1
+        ok
+        let k +be 1
+    ok
+
+    printf "Primes <= 100000: %d\n" count
+ok

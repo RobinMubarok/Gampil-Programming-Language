@@ -1,0 +1,50 @@
+` Kadane's Max Subarray & Two-Pointer Reverse (10,000 elements) in Gampil `
+
+define (max_subarray (arr? num32[]) (n? num32))? num64:
+    let best? num64 be arr[0]
+    let curr? num64 be arr[0]
+    let i? num32 be 1
+    redo: while i < n
+        if curr + arr[i] > arr[i]:
+            let curr be curr + arr[i]
+        but else:
+            let curr be arr[i]
+        ok
+        if curr > best:
+            let best be curr
+        ok
+        let i +be 1
+    ok
+    return best
+ok
+
+define (reverse_arr (arr? num32[]) (n? num32))? bitOff:
+    let left? num32 be 0
+    let right? num32 be n - 1
+    redo: while left < right
+        let tmp? num32 be arr[left]
+        let arr[left] be arr[right]
+        let arr[right] be tmp
+        let left +be 1
+        let right -be 1
+    ok
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let n? num32 equal 10000
+    let nums? num32[10000]
+    let seed? num32 be 777
+    let i? num32 be 0
+    redo: while i < n
+        let seed be (seed * 1103515245 + 12345) % 201
+        let nums[i] be (seed % 201) - 100
+        let i +be 1
+    ok
+
+    let first0? num32 be nums[0]
+    let last0? num32 be nums[n - 1]
+    let best? num64 be (max_subarray nums n)
+    reverse_arr nums n
+
+    printf "Kadane(10000) max=%lld | reversed_ok=%d\n" best (nums[0] = last0 and nums[n - 1] = first0)
+ok

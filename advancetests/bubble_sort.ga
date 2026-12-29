@@ -1,0 +1,50 @@
+` Bubble Sort Stress Benchmark (1000 elements) in Gampil `
+
+define (bubble_sort (arr? num32[]) (n? num32))? bitOff:
+    let i? num32 be 0
+    redo: while i < n - 1
+        let j? num32 be 0
+        let swapped? num32 be 0
+        redo: while j < n - i - 1
+            if arr[j] > arr[j + 1]:
+                let tmp? num32 be arr[j]
+                let arr[j] be arr[j + 1]
+                let arr[j + 1] be tmp
+                let swapped be 1
+            ok
+            let j +be 1
+        ok
+        if swapped = 0:
+            stop
+        ok
+        let i +be 1
+    ok
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let n? num32 equal 1000
+    let data? num32[1000]
+    let seed? num32 be 12345
+    let i? num32 be 0
+    redo: while i < n
+        let seed be (seed * 1103515245 + 12345) % 100000
+        if seed < 0:
+            let seed be -seed
+        ok
+        let data[i] be seed
+        let i +be 1
+    ok
+
+    bubble_sort data n
+
+    let ok_flag? num32 be 1
+    let k? num32 be 0
+    redo: while k < n - 1
+        if data[k] > data[k + 1]:
+            let ok_flag be 0
+            stop
+        ok
+        let k +be 1
+    ok
+    printf "BubbleSort(1000): sorted=%d min=%d max=%d\n" ok_flag data[0] data[n - 1]
+ok

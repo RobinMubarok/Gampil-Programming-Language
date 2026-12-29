@@ -1,0 +1,27 @@
+` Remaining Operators Test in Gampil `
+
+define (algo (args? asc8[][]))? bitOff:
+    ` 1. Arithmetic: +, -, *, /, %, ^ `
+    let a? num32 be 17
+    let b? num32 be 5
+    printf "arith: +:%d -:%d *:%d /:%d %%:%d ^:%lld\n" (a + b) (a - b) (a * b) (a / b) (a % b) (2 ^ 5)
+
+    ` 2. Relational: <, >, =, !=, <=, >= `
+    printf "rel: <:%d >:%d =:%d !=:%d <=:%d >=:%d\n" (b < a) (a > b) (a = 17) (a != b) (b <= 5) (a >= 17)
+
+    ` 3. Bitwise: &, |, || (XOR), ~ (NOT), <<, >> `
+    let x? num32 be 12
+    let y? num32 be 10
+    printf "bit: &:%d |:%d ||:%d ~0:%d <<: %d >>:%d\n" (x & y) (x | y) (x || y) (~0) (3 << 3) (24 >> 2)
+
+    ` 4. Boolean: and, or, not, ! `
+    let t? bitOn be true
+    let f? bitOn be false
+    printf "bool: and:%d or:%d not:%d !:%d\n" (t and f) (t or f) (not f) (!t)
+
+    ` 5. Pointer: @var (address) & var@ (dereference) `
+    let val? num32 be 99
+    let ptr? num32[] be @val
+    let ptr@ be 123
+    printf "ptr: val=%d ptr@=%d\n" val ptr@
+ok

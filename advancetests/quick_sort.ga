@@ -1,0 +1,56 @@
+` Quick Sort Stress Benchmark (5000 elements) in Gampil `
+
+define (partition (arr? num32[]) (low? num32) (high? num32))? num32:
+    let pivot? num32 be arr[high]
+    let i? num32 be low - 1
+    let j? num32 be low
+    redo: while j < high
+        if arr[j] <= pivot:
+            let i +be 1
+            let tmp? num32 be arr[i]
+            let arr[i] be arr[j]
+            let arr[j] be tmp
+        ok
+        let j +be 1
+    ok
+    let tmp2? num32 be arr[i + 1]
+    let arr[i + 1] be arr[high]
+    let arr[high] be tmp2
+    return i + 1
+ok
+
+define (quick_sort (arr? num32[]) (low? num32) (high? num32))? bitOff:
+    if low < high:
+        let pi? num32 be (partition arr low high)
+        quick_sort arr low (pi - 1)
+        quick_sort arr (pi + 1) high
+    ok
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let n? num32 equal 5000
+    let data? num32[5000]
+    let seed? num32 be 24680
+    let i? num32 be 0
+    redo: while i < n
+        let seed be (seed * 1103515245 + 12345) % 1000000
+        if seed < 0:
+            let seed be -seed
+        ok
+        let data[i] be seed
+        let i +be 1
+    ok
+
+    quick_sort data 0 (n - 1)
+
+    let ok_flag? num32 be 1
+    let k? num32 be 0
+    redo: while k < n - 1
+        if data[k] > data[k + 1]:
+            let ok_flag be 0
+            stop
+        ok
+        let k +be 1
+    ok
+    printf "QuickSort(5000): sorted=%d min=%d max=%d\n" ok_flag data[0] data[n - 1]
+ok

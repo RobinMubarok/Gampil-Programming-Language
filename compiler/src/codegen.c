@@ -946,12 +946,21 @@ static void gen_node(CodegenCtx* ctx, AstNode* n) {
                     break;
                 }
             }
-            gen_expr(ctx, n->as.assign.target_expr);
-            emit(ctx, " ");
-            gen_compound_op(ctx, n->as.assign.op);
-            emit(ctx, " ");
-            gen_expr(ctx, n->as.assign.value);
-            emit(ctx, ";\n");
+            if (n->as.assign.op == TOK_CARET_BE) {
+                gen_expr(ctx, n->as.assign.target_expr);
+                emit(ctx, " = pow(");
+                gen_expr(ctx, n->as.assign.target_expr);
+                emit(ctx, ", ");
+                gen_expr(ctx, n->as.assign.value);
+                emit(ctx, ");\n");
+            } else {
+                gen_expr(ctx, n->as.assign.target_expr);
+                emit(ctx, " ");
+                gen_compound_op(ctx, n->as.assign.op);
+                emit(ctx, " ");
+                gen_expr(ctx, n->as.assign.value);
+                emit(ctx, ";\n");
+            }
             
             /* Python bridge only for explicit Python casts in value */
             if (n->as.assign.value && expr_has_python_cast(ctx, n->as.assign.value)) {

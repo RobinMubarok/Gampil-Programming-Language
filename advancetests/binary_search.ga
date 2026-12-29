@@ -1,0 +1,54 @@
+` Binary Search Stress Benchmark (10000 elements, 10000 queries) in Gampil `
+
+define (binary_search_iter (arr? num32[]) (n? num32) (target? num32))? num32:
+    let low? num32 be 0
+    let high? num32 be n - 1
+    redo: while low <= high
+        let mid? num32 be low + (high - low) / 2
+        if arr[mid] = target:
+            return mid
+        but arr[mid] < target:
+            let low be mid + 1
+        but else:
+            let high be mid - 1
+        ok
+    ok
+    return -1
+ok
+
+define (binary_search_rec (arr? num32[]) (low? num32) (high? num32) (target? num32))? num32:
+    if low > high:
+        return -1
+    ok
+    let mid? num32 be low + (high - low) / 2
+    if arr[mid] = target:
+        return mid
+    but arr[mid] < target:
+        return (binary_search_rec arr (mid + 1) high target)
+    but else:
+        return (binary_search_rec arr low (mid - 1) target)
+    ok
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let n? num32 equal 10000
+    let sorted? num32[10000]
+    let i? num32 be 0
+    redo: while i < n
+        let sorted[i] be i * 3
+        let i +be 1
+    ok
+
+    let hits? num32 be 0
+    let q? num32 be 0
+    redo: while q < n
+        let idx1? num32 be (binary_search_iter sorted n (q * 3))
+        let idx2? num32 be (binary_search_rec sorted 0 (n - 1) (q * 3))
+        if idx1 = q and idx2 = q:
+            let hits +be 1
+        ok
+        let q +be 1
+    ok
+
+    printf "BinarySearch(10000 queries): hits=%d/%d\n" hits n
+ok

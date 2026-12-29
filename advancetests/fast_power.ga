@@ -1,0 +1,28 @@
+` Fast Modular Exponentiation Stress Benchmark (100,000 calls + ^be) in Gampil `
+
+define (mod_pow (base? num64) (exp? num64) (mod? num64))? num64:
+    let res? num64 be 1
+    let base be base % mod
+    redo: while exp > 0
+        if (exp % 2) = 1:
+            let res be (res * base) % mod
+        ok
+        let exp be exp / 2
+        let base be (base * base) % mod
+    ok
+    return res
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let MOD? num64 equal 1000000007
+    let acc? num64 be 0
+    let i? num64 be 1
+    redo: while i <= 100000
+        let acc be (acc + (mod_pow (i + 1) (i % 60 + 1) MOD)) % MOD
+        let i +be 1
+    ok
+
+    let p? num64 be 3
+    let p ^be 4
+    printf "100k mod_pow checksum = %lld | 3 ^be 4 = %lld\n" acc p
+ok

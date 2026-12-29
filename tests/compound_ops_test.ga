@@ -1,0 +1,37 @@
+` Compound Assignment Operators Test in Gampil `
+
+define (algo (args? asc8[][]))? bitOff:
+    let a? num32 be 10
+    let a +be 5
+    printf "10 +be 5 = %d\n" a
+
+    let a -be 5
+    printf "15 -be 5 = %d\n" a
+
+    let a *be 3
+    printf "10 *be 3 = %d\n" a
+
+    let a /be 5
+    printf "30 /be 5 = %d\n" a
+
+    let a %be 4
+    printf "6 %%be 4 = %d\n" a
+
+    let b? num32 be 12
+    let b &be 10
+    printf "12 &be 10 = %d\n" b
+
+    let b |be 5
+    printf "8 |be 5 = %d\n" b
+
+    let c? num32 be 3
+    let c <<be 2
+    printf "3 <<be 2 = %d\n" c
+
+    let c >>be 1
+    printf "12 >>be 1 = %d\n" c
+
+    let d? num32 be 2
+    let d ^be 3
+    printf "2 ^be 3 = %d\n" d
+ok

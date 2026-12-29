@@ -1,0 +1,31 @@
+` Fibonacci Stress Benchmark (Fib(35) recursive + Fib(80) iterative) in Gampil `
+
+define (fib_rec (n? num32))? num64:
+    if n <= 1:
+        return n
+    ok
+    return (fib_rec (n - 1)) + (fib_rec (n - 2))
+ok
+
+define (fib_iter (n? num32))? num64:
+    if n <= 1:
+        return n
+    ok
+    let a? num64 be 0
+    let b? num64 be 1
+    let i? num32 be 2
+    redo: while i <= n
+        let c? num64 be a + b
+        let a be b
+        let b be c
+        let i +be 1
+    ok
+    return b
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let r1? num64 be (fib_rec 35)
+    let r2? num64 be (fib_iter 80)
+    printf "Fib(35) recursive = %lld\n" r1
+    printf "Fib(80) iterative = %lld\n" r2
+ok

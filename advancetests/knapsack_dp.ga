@@ -1,0 +1,39 @@
+` 0/1 Knapsack DP Stress Benchmark (50 items, cap=5000) in Gampil `
+
+define (knapsack (weights? num32[]) (values? num32[]) (n? num32) (cap? num32))? num32:
+    let dp? num32[5001]
+    let i? num32 be 0
+    redo: while i <= cap
+        let dp[i] be 0
+        let i +be 1
+    ok
+
+    let item? num32 be 0
+    redo: while item < n
+        let w? num32 be cap
+        redo: while w >= weights[item]
+            let cand? num32 be dp[w - weights[item]] + values[item]
+            if cand > dp[w]:
+                let dp[w] be cand
+            ok
+            let w -be 1
+        ok
+        let item +be 1
+    ok
+    return dp[cap]
+ok
+
+define (algo (args? asc8[][]))? bitOff:
+    let n? num32 equal 50
+    let weights? num32[50]
+    let values? num32[50]
+    let i? num32 be 0
+    redo: while i < n
+        let weights[i] be ((i * 17 + 13) % 200) + 10
+        let values[i] be ((i * 31 + 29) % 500) + 20
+        let i +be 1
+    ok
+
+    let ans? num32 be (knapsack weights values n 5000)
+    printf "Knapsack(50 items, cap=5000) max value = %d\n" ans
+ok

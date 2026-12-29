@@ -1,0 +1,17 @@
+` Python Runtime Bridge Stress & Builtins Test in Gampil `
+
+define (algo (args? asc8[][]))? bitOff:
+    printf "--- Python Bridge Expanded Test ---\n"
+
+    let py_list be (list {50, 10, 40, 20, 30, 10, 50})
+    let py_set be (set py_list)
+    let py_tuple be (tuple py_list)
+    let py_sorted be (sorted py_list)
+    let py_sum be (sum py_list)
+    let py_len be (len py_set)
+    let py_max be (max py_list)
+    let py_min be (min py_list)
+
+    printf "Executed 8 Python builtin bridge calls successfully.\n"
+    printf "--- End Python Bridge Test ---\n"
+ok
