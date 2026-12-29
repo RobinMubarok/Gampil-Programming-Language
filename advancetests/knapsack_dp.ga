@@ -15,7 +15,7 @@ define (knapsack (weights? num32[]) (values? num32[]) (n? num32) (cap? num32))? 
             let cand? num32 be dp[w - weights[item]] + values[item]
             if cand > dp[w]:
                 let dp[w] be cand
-            ok
+            but ok
             let w -be 1
         ok
         let item +be 1

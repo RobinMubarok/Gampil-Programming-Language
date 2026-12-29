@@ -8,10 +8,10 @@ define (insertion_sort (arr? num32[]) (n? num32))? bitOff:
         redo:
             if j < 0:
                 stop
-            ok
+            but ok
             if arr[j] <= key:
                 stop
-            ok
+            but ok
             let arr[j + 1] be arr[j]
             let j -be 1
         ok
@@ -29,7 +29,7 @@ define (algo (args? asc8[][]))? bitOff:
         let seed be (seed * 1103515245 + 12345) % 100000
         if seed < 0:
             let seed be -seed
-        ok
+        but ok
         let data[i] be seed
         let i +be 1
     ok
@@ -42,7 +42,7 @@ define (algo (args? asc8[][]))? bitOff:
         if data[k] > data[k + 1]:
             let ok_flag be 0
             stop
-        ok
+        but ok
         let k +be 1
     ok
     printf "InsertionSort(1000): sorted=%d min=%d max=%d\n" ok_flag data[0] data[n - 1]

@@ -9,10 +9,10 @@ define (max_subarray (arr? num32[]) (n? num32))? num64:
             let curr be curr + arr[i]
         but else:
             let curr be arr[i]
-        ok
+        but ok
         if curr > best:
             let best be curr
-        ok
+        but ok
         let i +be 1
     ok
     return best

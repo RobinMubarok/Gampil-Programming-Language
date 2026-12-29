@@ -3,14 +3,14 @@
 define (fib_rec (n? num32))? num64:
     if n <= 1:
         return n
-    ok
+    but ok
     return (fib_rec (n - 1)) + (fib_rec (n - 2))
 ok
 
 define (fib_iter (n? num32))? num64:
     if n <= 1:
         return n
-    ok
+    but ok
     let a? num64 be 0
     let b? num64 be 1
     let i? num32 be 2

@@ -661,43 +661,37 @@ static AstNode* parse_block(Parser* p) {
     return block;
 }
 
-/* If-statement with guard clauses */
+/* If-statement with guard clauses: if <branches> ok, each branch is <cond>: ... but */
 static AstNode* parse_if_stmt(Parser* p) {
     int ln = p->current.line, col = p->current.col;
     AstNode* n;
     GuardClause* guards = NULL;
     GuardClause* last   = NULL;
-    GuardClause* g;
 
     consume(p, TOK_IF, "expected 'if'");
     n = ast_new(AST_IF_STMT, ln, col);
 
-    /* First guard: condition */
-    g = (GuardClause*)calloc(1, sizeof(GuardClause));
-    g->is_else_and = 0;
-    g->cond        = parse_expr(p);
-    consume(p, TOK_COLON, "expected ':' after if condition");
-    skip_newlines(p);
-    g->body        = parse_block(p);
-    guards = last = g;
+    while (1) {
+        GuardClause* g = (GuardClause*)calloc(1, sizeof(GuardClause));
 
-    /* 'but' chains */
-    while (check(p, TOK_BUT)) {
-        advance(p); /* consume 'but' */
-        skip_newlines(p);
-        if (check(p, TOK_OK)) break; /* bare 'but ok' ends */
-
-        g = (GuardClause*)calloc(1, sizeof(GuardClause));
-
-        /* Guard condition is just an expression now; `else` is parsed within parse_expr */
+        /* Guard condition is just an expression; `else` is parsed within parse_expr */
         g->is_else_and = 0;
         g->cond        = parse_expr(p);
 
         consume(p, TOK_COLON, "expected ':' after guard condition");
         skip_newlines(p);
         g->body = parse_block(p);
-        last->next = g;
-        last       = g;
+
+        if (!guards) {
+            guards = last = g;
+        } else {
+            last->next = g;
+            last       = g;
+        }
+
+        consume(p, TOK_BUT, "expected 'but' to end branch");
+        skip_newlines(p);
+        if (check(p, TOK_OK) || check(p, TOK_EOF)) break;
     }
 
     consume(p, TOK_OK, "expected 'ok' to close if");

@@ -20,7 +20,7 @@ define (algo (args? asc8[][]))? bitOff:
                 let is_prime[mult] be 0
                 let mult +be p
             ok
-        ok
+        but ok
         let p +be 1
     ok
 
@@ -29,7 +29,7 @@ define (algo (args? asc8[][]))? bitOff:
     redo: while k <= limit
         if is_prime[k] = 1:
             let count +be 1
-        ok
+        but ok
         let k +be 1
     ok
 

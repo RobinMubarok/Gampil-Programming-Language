@@ -6,7 +6,7 @@ define (mod_pow (base? num64) (exp? num64) (mod? num64))? num64:
     redo: while exp > 0
         if (exp % 2) = 1:
             let res be (res * base) % mod
-        ok
+        but ok
         let exp be exp / 2
         let base be (base * base) % mod
     ok

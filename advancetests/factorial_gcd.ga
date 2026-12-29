@@ -3,7 +3,7 @@
 define (factorial (n? num32))? num64:
     if n <= 1:
         return 1
-    ok
+    but ok
     return n * (factorial (n - 1))
 ok
 

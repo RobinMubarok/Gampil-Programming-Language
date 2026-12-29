@@ -11,7 +11,7 @@ define (binary_search_iter (arr? num32[]) (n? num32) (target? num32))? num32:
             let low be mid + 1
         but else:
             let high be mid - 1
-        ok
+        but ok
     ok
     return -1
 ok
@@ -19,7 +19,7 @@ ok
 define (binary_search_rec (arr? num32[]) (low? num32) (high? num32) (target? num32))? num32:
     if low > high:
         return -1
-    ok
+    but ok
     let mid? num32 be low + (high - low) / 2
     if arr[mid] = target:
         return mid
@@ -27,7 +27,7 @@ define (binary_search_rec (arr? num32[]) (low? num32) (high? num32) (target? num
         return (binary_search_rec arr (mid + 1) high target)
     but else:
         return (binary_search_rec arr low (mid - 1) target)
-    ok
+    but ok
 ok
 
 define (algo (args? asc8[][]))? bitOff:
@@ -46,7 +46,7 @@ define (algo (args? asc8[][]))? bitOff:
         let idx2? num32 be (binary_search_rec sorted 0 (n - 1) (q * 3))
         if idx1 = q and idx2 = q:
             let hits +be 1
-        ok
+        but ok
         let q +be 1
     ok
 

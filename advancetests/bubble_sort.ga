@@ -11,12 +11,12 @@ define (bubble_sort (arr? num32[]) (n? num32))? bitOff:
                 let arr[j] be arr[j + 1]
                 let arr[j + 1] be tmp
                 let swapped be 1
-            ok
+            but ok
             let j +be 1
         ok
         if swapped = 0:
             stop
-        ok
+        but ok
         let i +be 1
     ok
 ok
@@ -30,7 +30,7 @@ define (algo (args? asc8[][]))? bitOff:
         let seed be (seed * 1103515245 + 12345) % 100000
         if seed < 0:
             let seed be -seed
-        ok
+        but ok
         let data[i] be seed
         let i +be 1
     ok
@@ -43,7 +43,7 @@ define (algo (args? asc8[][]))? bitOff:
         if data[k] > data[k + 1]:
             let ok_flag be 0
             stop
-        ok
+        but ok
         let k +be 1
     ok
     printf "BubbleSort(1000): sorted=%d min=%d max=%d\n" ok_flag data[0] data[n - 1]

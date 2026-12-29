@@ -10,7 +10,7 @@ define (partition (arr? num32[]) (low? num32) (high? num32))? num32:
             let tmp? num32 be arr[i]
             let arr[i] be arr[j]
             let arr[j] be tmp
-        ok
+        but ok
         let j +be 1
     ok
     let tmp2? num32 be arr[i + 1]
@@ -24,7 +24,7 @@ define (quick_sort (arr? num32[]) (low? num32) (high? num32))? bitOff:
         let pi? num32 be (partition arr low high)
         quick_sort arr low (pi - 1)
         quick_sort arr (pi + 1) high
-    ok
+    but ok
 ok
 
 define (algo (args? asc8[][]))? bitOff:
@@ -36,7 +36,7 @@ define (algo (args? asc8[][]))? bitOff:
         let seed be (seed * 1103515245 + 12345) % 1000000
         if seed < 0:
             let seed be -seed
-        ok
+        but ok
         let data[i] be seed
         let i +be 1
     ok
@@ -49,7 +49,7 @@ define (algo (args? asc8[][]))? bitOff:
         if data[k] > data[k + 1]:
             let ok_flag be 0
             stop
-        ok
+        but ok
         let k +be 1
     ok
     printf "QuickSort(5000): sorted=%d min=%d max=%d\n" ok_flag data[0] data[n - 1]
