@@ -1,40 +1,48 @@
 `GAMPIL PROGRAMMING LANGUAGE`
 
+`CHANGES
+ declare syntax: '<varName>? <varType>'
+ initialize syntax: 'let <var>|<varName>? <varType> be <value>'
+ keyword 'be' can be replaced to 'equal' for const or 'be equalTo' for global scope
+ the rules for variable declaration follows 'https://youtu.be/B3iEUwL2PVo?si=PsQaXimqZXocTEFl'
+ function declaration syntax: "define (<funcname> (<dec|init>) (...))? <retType>: ... ok"
+ function call follows rules from 'https://felixspringer.xyz/homepage/blog/raw/myOwnImplementationOfIExpressions.html'
+`
 
-bitOff algo[asc8()() args]:
+define (algo (args? asc8[][]))? bitOff:
     
-    printf ["Hello World!"]		\ 'Hello World!' program
+    printf "Hello World!"			\ 'Hello World!' program
  
-    rat32 y be 0.5			\ variable uses 'be' to initialize
-    num16 x; x be 3			\ use ';' for one line
-    num16 z be 4
+    let y? rat32 be 0.5				\ variable uses 'let ... be' to initialize
+    x? num16; let x be 3			\ use ';' for one line
+    let z? num16 be 4
 
-    printf ["added: %d\n", add[z,b be x]]	\ calling declared function
-    printf ["added: %d\n", add[z, ]]	\ pre-initialized variable can be skipped
+    printf "added: %d\n" (add z x)		\ calling declared function
+    printf "added: %d\n" (add z)		\ pre-initialized variable can be skipped
 
-    num16(3) num be {1, 3, 5}		\ table row type for same type only
-    num32() num2 be num32()[malloc[2]]	\ if the size is empty, variable becomes pointer
-    num16() num3 be @x			\ it can also point a variable
-    field user be {1, "John Doe"}	\ table column type, with different types are valid as element
+    let num? num16[3] be {1, 3, 5}		\ table row type for same type only
+    let num2? num32[] be (num32[](malloc 2))	\ if the size is empty, variable becomes pointer
+    let num3? num16[] be @x			\ it can also point a variable address
+    let user? field be {1, "John Doe"}		\ table column type, with different types are valid as element
 
-    field hash be {num16 id be 2, asc8() name be "John Doe", 6, 7, "hello"}	
+    let hash? field be {let id? num16 be 2, let name? asc8[] be "John Doe", 6, 7, "hello"}	
     \ hash field type, like lua tables but adding types
 
-    printf ["%d\n", num(0)]		\ table index starts from 0
-    printf ["%d\n", user(0)]		\ either column table
-    printf ["%d\n", hash.id]		\ except the hashed one
-    printf ["%d\n", num3(0)]		\ this is how to output the value of the adressed variable
+    printf "%d\n" num[0]			\ table index starts from 0
+    printf "%d\n" user[0]			\ either column table
+    printf "%d\n" hash.id			\ except the hashed one
+    printf "%d\n" num3[0]			\ this is how to output the value of the adressed variable
 
     \ if statements
     if x > 5:
-           printn ["Higher than 5\n"]	\ first condition, use 'but' to end block
+           printn "Higher than 5\n"		\ first condition, use 'but' to end block
          but
        x = 5:
-           printn ["Equal to 5\n"]	\ second condition
+           printn "Equal to 5\n"		\ second condition
          but
        x <= 5:
-           printn ["Less than 5\n"]	\ if both second and third true, execution would be parallel
-         but				\ these are called 'parallel guard branching'
+           printn "Less than 5\n"		\ if both second and third true, execution would be parallel
+         but					\ these are called 'parallel guard branching'
 
     `
        parallel guard branching is inspired 
@@ -42,27 +50,27 @@ bitOff algo[asc8()() args]:
     `
 
        else and x >= 5:
-           printn ["Exclusion found!"]	\ use 'else' followed by 'and' keyword to prevent these 
+           printn "Exclusion found!"		\ use 'else' followed by 'and' keyword to prevent these 
            \ you can also place 'else' everywhere, like "x >= 5 and else" or even only "else" if there are no other conditions
          but
       ok
 
      ` need loops! we invented 'redo' loop! `
 
-    redo num as num16 i:
-        printn ["Looping1\n"]		\ looping exact 3 times (only static size tables or python runtime tables are valid, malloc ect. not included)
+    redo num as i? num16:
+        printn "Looping1\n"			\ looping exact 3 times (only static size tables or python runtime tables are valid, malloc ect. not included)
       ok
 
-    redo num quite as num16 j:
-        printn ["Looping2"]		\ looping 3 times
-        stop				\ but it can stops 
+    redo num quite as j? num16:
+        printn "Looping2"			\ looping 3 times
+        stop					\ but it can stops 
       ok
 
     redo:
-        if not x >= 0: 			\ if there is only 'redo' with no 'stop', it loops forever 
-            stop			\ there is a 'stop' keyword, so it only loops until "not x >= 0" is true
+        if not x >= 0: 				\ if there is only 'redo' with no 'stop', it loops forever 
+            stop				\ there is a 'stop' keyword, so it only loops until "not x >= 0" is true
           but ok
-        x -be 1				\ decrementing x
+        let x -be 1				\ decrementing x
       ok
 
     ` 
@@ -70,22 +78,22 @@ bitOff algo[asc8()() args]:
        'redo: while x >= 0; ...' for more conveinence.
     `
 
-    redo: while x < 5			\ preprocessor will convert it into 'redo: if not x < 5: stop; but ok ...'
-        x be x + 1
+    redo: while x < 5				\ compiler will convert it into 'redo: if not x < 5: stop; but ok ...' first
+        let x be x + 1
       ok
 
     `
       loops are inspired by BlooP and FlooP
       by Douglas Hofstadter
     `
-  ok					\ keyword 'ok' to end blocks
+  ok						\ keyword 'ok' to end blocks
 
-num16 add[num16 a, num16 b be 0]:
-    return a + b			\ returning value to function
+ define (add (a? num16) (let b? num16 be 0))? num16:
+    return a + b				\ returning value to function
   ok
 
-bitOff greet[]:
-    print ["Greetings!"]		\ no return type
+ define (greet)? bitOff:
+    print "Greetings!"				\ no return type
   ok
 
 ` portable types:
