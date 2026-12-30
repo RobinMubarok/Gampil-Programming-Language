@@ -813,14 +813,17 @@ static AstNode* parse_func_decl(Parser* p) {
         if (pm) params = astlist_append(params, pm);
     }
     consume(p, TOK_RPAREN, "expected ')' after function signature");
-    consume(p, TOK_QUESTION, "expected '?' before return type");
-
-    if (!is_type_tok(p->current.type)) {
-        parser_error(p, "expected return type after '?'");
-        free(name);
-        return NULL;
+    if (check(p, TOK_QUESTION)) {
+        advance(p);
+        if (!is_type_tok(p->current.type)) {
+            parser_error(p, "expected return type after '?'");
+            free(name);
+            return NULL;
+        }
+        ret = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
+    } else {
+        ret = GTYPE_BITOFF;
     }
-    ret = parse_type_spec(p, &is_ptr, arr_szs, &n_dims);
 
     consume(p, TOK_COLON, "expected ':' after function signature");
     skip_newlines(p);

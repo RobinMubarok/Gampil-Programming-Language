@@ -5,7 +5,7 @@
  initialize syntax: 'let <var>|<varName>? <varType> be <value>'
  keyword 'be' can be replaced to 'equal' for const or 'be equalTo' for global scope
  the rules for variable declaration follows 'https://youtu.be/B3iEUwL2PVo?si=PsQaXimqZXocTEFl'
- function declaration syntax: "define (<funcname> (<dec|init>) (...))? <retType>: ... ok"
+ function declaration syntax: "define (<funcname> (<dec|init>) (...))? <retType>: ... ok" or "define (<funcname> (<dec|init>) (...)): ... ok" without return type (automatically typed bitOff)
  function call follows rules from 'https://felixspringer.xyz/homepage/blog/raw/myOwnImplementationOfIExpressions.html'
  pointer now uses '@var' as address operator and 'var@' as value operator
 `
